@@ -212,3 +212,19 @@ html:has(.jj-panel[open]) { overflow: hidden; }
 /* The snake skin and blue dissolve into navy along the bottom edge once the quote is up, matching the
    start of the next section (styles.css .vr-journey::before), so the two read as one surface. */
 .jj-field::after { content: ""; position: absolute; inset: auto 0 0; z-index: 28; height: 30%; pointer-events: none; background: linear-gradient(#06102200, #061022); opacity: calc(var(--snake, 0) / .6); }
+
+/* Hero profile links, top right beside the menu button; they leave with the hero. */
+.jj-social { position: absolute; z-index: 50; top: 32px; right: 124px; display: flex; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.jj-social a { display: grid; place-items: center; width: 40px; aspect-ratio: 1; border-radius: 50%; color: var(--ink-deep); box-shadow: inset 0 0 0 1.5px #0c122259; transition: background .25s, color .25s, box-shadow .25s, transform .25s var(--ease-card); }
+.jj-social svg { width: 18px; height: 18px; fill: currentColor; }
+.jj-social a:hover, .jj-social a:focus-visible { background: var(--ink-deep); color: var(--gold-bright); box-shadow: none; transform: translateY(-2px); }
+.jj-col-left strong { font-weight: 700; }
+@media (max-width: 767px), (max-aspect-ratio: 1/1), (prefers-reduced-motion: reduce) {
+  .jj-social { top: 26px; right: 76px; gap: 8px; }
+  .jj-social a { width: 34px; }
+  .jj-social svg { width: 16px; height: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .jj-social a { transition: none; } }
+.jj-wordmark { pointer-events: none; }   /* spans the full width; let clicks reach the profile links */
+/* Phones: no room beside the name, so the links sit under the signature on the right. */
+@media (max-width: 767px) { .jj-social { top: calc(11.5lvh + 52px); right: 24px; } }
