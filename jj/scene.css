@@ -1,10 +1,10 @@
 /* Signature-moments scene: portrait hero -> diagonal field wipe -> card rail -> quote.
-   Desktop pins one 100svh pane for 650vh of scroll (then the quote holds for 140vh, the reference's long pause).
+   Desktop pins one 100svh pane for 650vh of scroll (then the quote holds for a short 40vh pause).
    Phones and reduced motion get the stacked flow at the bottom of this file. */
 .jj-scene {
   --vu: min(1vw, 17.28px, 1.8vh);
   position: relative;
-  height: calc(750vh + 140vh);
+  height: calc(750vh + 40vh);
   background: var(--ink-deep);
   color: var(--bone);
 }
@@ -171,6 +171,7 @@
   .jj-pager i.on { width: 18px; opacity: 1; }
   .jj-quote { position: relative; inset: auto; z-index: 41; height: 300vh; height: 300lvh; visibility: visible; background: var(--ink-deep); }
   .jj-quote::before { content: ""; position: absolute; inset: 0; background: url("../assets/textures/snake.webp") 0 0 / 320px; mix-blend-mode: overlay; opacity: .55; }
+  .jj-quote::after { content: ""; position: absolute; inset: auto 0 0; height: 60vh; pointer-events: none; background: linear-gradient(#06102200, #061022); }   /* same seam into the next section */
   .jj-quote-stage { position: sticky; inset: auto; top: 0; height: 100vh; height: 100lvh; display: grid; place-items: center; overflow: hidden; }
   .jj-quote-wrap { position: relative; left: auto; top: auto; width: auto; transform: translate3d(0, var(--my, 0%), 0) scale(var(--ms, 1)); }
   .jj-quote-mark { height: 27px; font-size: 68px; }
@@ -207,3 +208,7 @@ html:has(.jj-panel[open]) { overflow: hidden; }
 @keyframes jj-panel-in { from { opacity: 0; transform: perspective(1200px) rotateY(-80deg) scale(.55); } }
 @media (max-width: 767px) { .jj-panel-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .jj-panel[open] { animation: none; } }
+
+/* The snake skin and blue dissolve into navy along the bottom edge once the quote is up, matching the
+   start of the next section (styles.css .vr-journey::before), so the two read as one surface. */
+.jj-field::after { content: ""; position: absolute; inset: auto 0 0; z-index: 28; height: 30%; pointer-events: none; background: linear-gradient(#06102200, #061022); opacity: calc(var(--snake, 0) / .6); }

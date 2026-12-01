@@ -124,3 +124,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .dual-button i, .dual-button span { transition: none; }
   .stars { animation: none; }
 }
+
+/* Seam from the quote: the quote screen's bottom edge fades to this navy (jj/scene.css), and this
+   section starts on the same navy and fades into its own background as it scrolls in (this layer
+   scrolls; the stage underneath stays pinned). */
+.vr-journey::before { content: ""; position: absolute; inset: 0 0 auto; z-index: 2; height: 90vh; pointer-events: none; background: linear-gradient(#061022, #06102200); }
