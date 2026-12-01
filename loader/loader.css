@@ -1,0 +1,24 @@
+/* Opening loader: the name in white on black while the hero's images load. It only shows while
+   <html> has .has-loader (set by an inline script in the head), so without JavaScript it never appears.
+   .is-loading (dropped as the exit starts) locks the scroll and holds the hero's own reveals. */
+.loader { display: none; }
+.has-loader .loader { display: block; }
+.has-loader .jj-wordmark { visibility: hidden; }
+.is-loading { overflow: hidden; }
+.is-loading .jj-reveal { animation-play-state: paused; }
+
+.loader-panel { position: fixed; inset: 0; z-index: 9998; background: #000; }
+.loader-name {
+  position: fixed; z-index: 9999; top: 50%; left: 50%; margin: 0; white-space: nowrap;
+  font: 400 clamp(46px, 9.4vw, 190px) / 1 var(--display); letter-spacing: .04em; text-transform: uppercase;
+  color: #fff; translate: -50% -50%; transform-origin: 0 0; will-change: transform;
+}
+.loader-name > span { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .04em; }
+.loader-name i { display: inline-block; font-style: normal; transform: translateY(105%); animation: loader-rise .9s var(--ease-reveal) forwards; animation-delay: calc(var(--i) * 45ms + 120ms); }
+.loader-meter { position: fixed; z-index: 9999; left: 50%; bottom: clamp(32px, 7vh, 72px); width: min(260px, 60vw); transform: translateX(-50%); display: grid; gap: 12px; font: 400 12px / 1 var(--mono); letter-spacing: .22em; color: #ffffff8c; text-align: center; }
+.loader-bar { height: 1px; background: #ffffff26; }
+.loader-bar b { display: block; height: 100%; background: #fff; transform: scaleX(var(--progress, 0)); transform-origin: left; transition: transform .35s var(--ease-card); }
+@keyframes loader-rise { to { transform: none; } }
+
+@media (max-width: 767px) { .loader-name { font-size: 12.4vw; } }
+@media (prefers-reduced-motion: reduce) { .loader-name i { animation: none; transform: none; } .loader-bar b { transition: none; } }

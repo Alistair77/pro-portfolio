@@ -9,11 +9,22 @@
   <link rel="stylesheet" href="assets/labas/type.css">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="loader/loader.css">
+  <script>
+    // Show the opening loader only when scripts run; a backstop clears it if loader.js never does.
+    document.documentElement.classList.add("has-loader", "is-loading");
+    setTimeout(() => document.documentElement.classList.remove("has-loader", "is-loading"), 9000);
+  </script>
   <link rel="stylesheet" href="projects/projects.css">
   <link rel="stylesheet" href="contact/contact.css">
   <link rel="stylesheet" href="jj/scene.css">
 </head>
 <body>
+<div class="loader" aria-hidden="true">
+  <div class="loader-panel"></div>
+  <p class="loader-name"><span><i style="--i:0">A</i><i style="--i:1">l</i><i style="--i:2">i</i><i style="--i:3">s</i><i style="--i:4">t</i><i style="--i:5">a</i><i style="--i:6">i</i><i style="--i:7">r</i></span> <span><i style="--i:8">R</i><i style="--i:9">o</i><i style="--i:10">d</i><i style="--i:11">r</i><i style="--i:12">i</i><i style="--i:13">g</i><i style="--i:14">u</i><i style="--i:15">e</i><i style="--i:16">s</i></span></p>
+  <div class="loader-meter"><span class="loader-count">000</span><div class="loader-bar"><b></b></div></div>
+</div>
 <!-- Chromatic split used while the camera dives through the headset lens (driven by script.js). -->
 <svg class="filter-defs" width="0" height="0" aria-hidden="true" focusable="false">
   <filter id="rgb-split" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
@@ -213,6 +224,7 @@ with unspeakable results.</pre>
     </footer>
   </section>
 </main>
+<script src="loader/loader.js" defer></script>
 <script src="scroll/smooth-scroll.js" defer></script>
 <script src="script.js" defer></script>
 <script src="jj/scene.js" defer></script>
