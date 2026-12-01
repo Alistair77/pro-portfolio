@@ -45,3 +45,16 @@ article.case:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent
 .projects::before, .projects::after { content: ""; position: absolute; inset: auto 0 0; height: 45%; z-index: 0; pointer-events: none; -webkit-mask-image: linear-gradient(transparent, #000); mask-image: linear-gradient(transparent, #000); }
 .projects::before { height: 35%; background: url("../assets/textures/snake.webp") 0 100% / 384px; mix-blend-mode: soft-light; opacity: .45; }
 .projects::after { background: url("../assets/textures/turf-soft.webp") 0 100% / 256px; opacity: .3; }
+
+/* Project pictures: a screenshot strip across the top of the box (fading into it), with the logo,
+   badge and arrow row laid over it; the repo's logo takes the icon spot. */
+.case { position: relative; overflow: hidden; isolation: isolate; }
+.case-shot { display: block; width: 100%; height: auto; aspect-ratio: 16 / 7; object-fit: cover; object-position: top; opacity: .6; -webkit-mask-image: linear-gradient(#000 45%, transparent); mask-image: linear-gradient(#000 45%, transparent); transition: opacity .4s var(--ease-card), transform .6s var(--ease-card); }
+.case-shot + .case-top { position: absolute; inset: 0 0 auto; }
+.case:hover .case-shot, .case:focus-visible .case-shot { opacity: .85; transform: scale(1.03); }
+.case-logo { width: clamp(30px, 2.5vw, 50px); height: auto; border-radius: 22%; box-shadow: 0 6px 18px #0006; }
+.case-top { gap: 10px; }
+.case-top .case-badge { margin-left: auto; background: #0c1222b3; backdrop-filter: blur(6px); }
+.case-shot + .case-top .case-arrow { background: #0c1222b3; }
+.case-shot ~ .case-info { margin-top: auto; }
+@media (prefers-reduced-motion: reduce) { .case-shot { transition: none; } .case:hover .case-shot { transform: none; } }

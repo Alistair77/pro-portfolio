@@ -77,11 +77,11 @@
         <div class="jj-snake" aria-hidden="true"></div>
         <ol class="jj-cards">
           <li class="jj-slot is-active" style="--k:-10">
-            <button class="jj-card" type="button" data-cursor="Open" aria-haspopup="dialog" data-projects="RAG Star|Agent Orchestrator|Skill Hawk" aria-label="Show Web AI projects"><img src="assets/me/card-0.webp" data-fallback="jj/placeholders/card.svg" width="1036" height="1519" alt="" loading="lazy"><i aria-hidden="true"></i></button>
+            <button class="jj-card" type="button" data-cursor="Open" aria-haspopup="dialog" data-projects="RAG Star|Agent Orchestrator|SkillHawk" aria-label="Show Web AI projects"><img src="assets/me/card-0.webp" data-fallback="jj/placeholders/card.svg" width="1036" height="1519" alt="" loading="lazy"><i aria-hidden="true"></i></button>
             <p class="jj-label">Web AI</p><p class="jj-label-sm">LLM apps · RAG · agents</p>
           </li>
           <li class="jj-slot" style="--k:12">
-            <button class="jj-card" type="button" data-cursor="Open" aria-haspopup="dialog" data-projects="Skill Hawk|Agent Orchestrator|Kyber Repo" aria-label="Show Full Stack projects"><img src="assets/me/card-1.webp" data-fallback="jj/placeholders/card.svg" width="1036" height="1519" alt="" loading="lazy"><i aria-hidden="true"></i></button>
+            <button class="jj-card" type="button" data-cursor="Open" aria-haspopup="dialog" data-projects="SkillHawk|Agent Orchestrator|Kyber Repo" aria-label="Show Full Stack projects"><img src="assets/me/card-1.webp" data-fallback="jj/placeholders/card.svg" width="1036" height="1519" alt="" loading="lazy"><i aria-hidden="true"></i></button>
             <p class="jj-label">Full Stack</p><p class="jj-label-sm">Frontend · APIs · data</p>
           </li>
           <li class="jj-slot" style="--k:-15">
@@ -147,19 +147,23 @@
     <p class="eyebrow">Selected work · 06</p>
     <h2 class="projects-title" id="projects-title">Six things<br><em>I've shipped</em></h2>
     <div class="case-grid">
-      <article class="case" style="--accent:#f2c766">
-        <div class="case-top"><svg class="case-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="case-badge">Private repo</span></div>
+      <a class="case" data-cursor="Visit site" style="--accent:#f2c766" href="https://repobi.com/" target="_blank" rel="noopener">
+        <img class="case-shot" src="assets/projects/repobi.webp" alt="repoBI start screen" width="720" height="405" loading="lazy" decoding="async">
+        <div class="case-top"><img class="case-logo" src="assets/projects/repobi-logo.webp" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="case-badge">Live</span><span class="case-arrow" aria-hidden="true">↗</span></div>
         <div class="case-info"><p class="case-tags">Rust · Desktop · BI</p><h3>Repo BI</h3><div class="case-reveal"><p>A clean-room, Rust-native business intelligence desktop app, built macOS-first from scratch.</p></div></div>
-      </article>
-      <article class="case" style="--accent:#6f93f5">
-        <div class="case-top"><svg class="case-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l4 4v16H6Z"/><path d="M9 13l2.5 2.5L16 11"/></svg><span class="case-badge">Private repo</span></div>
-        <div class="case-info"><p class="case-tags">FastAPI · Next.js · Postgres</p><h3>Skill Hawk</h3><div class="case-reveal"><p>Tailored, ATS-safe CVs where every line traces back to evidence you confirmed. Nothing invented.</p></div></div>
-      </article>
-      <article class="case" style="--accent:#a9c4ff">
-        <div class="case-top"><svg class="case-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5Z"/><path d="M9 12l2 2 4-4"/></svg><span class="case-badge">Private repo</span></div>
-        <div class="case-info"><p class="case-tags">Rust · WebAssembly · Security</p><h3>Kyber Repo</h3><div class="case-reveal"><p>Local, deterministic security assessment of project archives, right in the browser.</p></div></div>
-      </article>
+      </a>
+      <a class="case" data-cursor="Visit site" style="--accent:#6f93f5" href="https://skillhawk.repobi.com/" target="_blank" rel="noopener">
+        <img class="case-shot" src="assets/projects/skillhawk.webp" alt="SkillHawk home page" width="720" height="405" loading="lazy" decoding="async">
+        <div class="case-top"><img class="case-logo" src="assets/projects/skillhawk-logo.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="case-badge">Live</span><span class="case-arrow" aria-hidden="true">↗</span></div>
+        <div class="case-info"><p class="case-tags">FastAPI · Next.js · Postgres</p><h3>SkillHawk</h3><div class="case-reveal"><p>Tailored, ATS-safe CVs where every line traces back to evidence you confirmed. Nothing invented.</p></div></div>
+      </a>
+      <a class="case" data-cursor="Visit site" style="--accent:#a9c4ff" href="https://kyber-repo.netlify.app/" target="_blank" rel="noopener">
+        <img class="case-shot" src="assets/projects/kyber.webp" alt="Kyber Repo home page" width="720" height="405" loading="lazy" decoding="async">
+        <div class="case-top"><img class="case-logo" src="assets/projects/kyber-logo.svg" alt="" width="48" height="48" loading="lazy" decoding="async"><span class="case-badge">Live</span><span class="case-arrow" aria-hidden="true">↗</span></div>
+        <div class="case-info"><p class="case-tags">Rust · WebAssembly · Security</p><h3>Kyber Repo</h3><div class="case-reveal"><p>Checks your website and source code for security problems. Code is inspected in your browser and never uploaded.</p></div></div>
+      </a>
       <a class="case" data-cursor="View repo" style="--accent:#f2c766" href="https://github.com/Alistair77/ragstar" target="_blank" rel="noopener">
+        <img class="case-shot" src="assets/projects/ragstar.webp" alt="RAG Star home screen" width="720" height="405" loading="lazy" decoding="async">
         <div class="case-top"><svg class="case-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7Z"/></svg><span class="case-arrow" aria-hidden="true">↗</span></div>
         <div class="case-info"><p class="case-tags">Python · RAG · Local LLM</p><h3>RAG Star</h3><div class="case-reveal"><p>Local-first hybrid-search RAG over your own documents, with reranking, citations and a hard refusal when retrieval is weak.</p></div></div>
       </a>
