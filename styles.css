@@ -1,0 +1,126 @@
+/* Shared design system for the whole page: ink and royal-blue grounds, gold accents, bone text,
+   Screamer for display type, a mono face for labels, and one grain texture everywhere. */
+:root {
+  --ink-deep: #0c1222;
+  --ink-night: #08101e;
+  --bone: #f4efe6;
+  --sand: #d3c8ba;
+  --taupe: #b0a89d;
+  --royal: #2449c9;
+  --royal-light: #6f93f5;
+  --gold: #d4a24a;
+  --gold-bright: #f2c766;
+  --display: Screamer, Impact, "Arial Narrow", sans-serif;
+  --body: Inter, "Helvetica Neue", Arial, sans-serif;
+  --mono: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+  --ease-reveal: cubic-bezier(.16, 1, .3, 1);
+  --ease-card: cubic-bezier(.22, 1, .36, 1);
+  --display-size: clamp(82px, 6.83vw, 146px);   /* the original title is ~98px at 1440 wide */
+  color: var(--bone);
+  background: var(--ink-deep);
+  font-family: var(--body);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+body { margin: 0; background: var(--ink-deep); }
+a { color: inherit; text-decoration: none; }
+button { color: inherit; font: inherit; cursor: pointer; }
+button, a { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--gold-bright); outline-offset: 4px; }
+[hidden] { display: none !important; }
+.filter-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* One turf grain across the dark sections, so the whole page feels like the same material. */
+.grain { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: url("assets/textures/turf-soft.webp") 0 0 / 256px; mix-blend-mode: overlay; opacity: .3; }
+.eyebrow { position: relative; z-index: 1; margin: 0 0 24px; font: 400 max(12px, .8vw) / 1 var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--taupe); }
+.display { margin: 0; font-family: var(--display); text-transform: uppercase; font-weight: 400; line-height: .81; font-size: var(--display-size); }
+.display em { font-style: normal; color: var(--gold-bright); }
+.line { display: block; overflow: clip; padding: .015em 0; }
+.line > span { display: inline-block; }
+
+/* Glasses journey: picks up the quote's royal blue, then dives through the lens into a globe of projects. */
+.vr-journey { height: 600svh; position: relative; }
+.vr-stage { height: 100svh; overflow: hidden; position: sticky; top: 0; isolation: isolate; }
+.vr-stage > /* One turf grain across the dark sections, so the whole page feels like the same material. */
+.grain { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: url("assets/textures/turf-soft.webp") 0 0 / 256px; mix-blend-mode: overlay; opacity: .3; }
+.pearl { position: absolute; inset: -4%; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 45% 40% at 50% 62%, #2f5bd847, transparent 70%), linear-gradient(#0f1a33, var(--ink-deep) 70%); }
+.pearl::before, .pearl::after { content: ""; position: absolute; width: 70%; height: 55%; border-radius: 50%; background: radial-gradient(ellipse, #6f93f51f, transparent 70%); }
+.pearl::before { right: -30%; top: -25%; }
+.pearl::after { left: -25%; bottom: -30%; }
+/* A few stars behind the opening title, so the stage reads as space; they twinkle gently. */
+.stars {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(1.0px 1.0px at 235px 242px, rgb(244 239 230 / 0.9) 50%, transparent),
+    radial-gradient(1.1px 1.1px at 101px 98px, rgb(244 239 230 / 0.9) 50%, transparent),
+    radial-gradient(0.8px 0.8px at 247px 99px, rgb(244 239 230 / 0.9) 50%, transparent),
+    radial-gradient(0.8px 0.8px at 159px 76px, rgb(244 239 230 / 0.9) 50%, transparent),
+    radial-gradient(1.0px 1.0px at 359px 328px, rgb(244 239 230 / 0.8) 50%, transparent),
+    radial-gradient(1.3px 1.3px at 206px 235px, rgb(244 239 230 / 0.8) 50%, transparent),
+    radial-gradient(1.1px 1.1px at 319px 336px, rgb(244 239 230 / 0.8) 50%, transparent),
+    radial-gradient(1.8px 1.8px at 19px 68px, rgb(244 239 230 / 0.55) 50%, transparent),
+    radial-gradient(2.3px 2.3px at 198px 251px, rgb(244 239 230 / 0.55) 50%, transparent);
+  background-size: 290px 290px, 290px 290px, 290px 290px, 290px 290px, 410px 410px, 410px 410px, 410px 410px, 530px 530px, 530px 530px;
+  animation: twinkle 7s ease-in-out infinite alternate;
+}
+@keyframes twinkle { from { opacity: .55; } to { opacity: 1; } }
+.intro-title b { display: inline-block; font-weight: inherit; }
+.intro-title { text-align: center; position: absolute; top: 16.5%; left: 0; width: 100%; color: var(--bone); pointer-events: none; }
+.visor, .visor-poster, .world, .world-shade { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.visor { z-index: 1; }
+.visor-poster { top: 93%; left: 50%; width: 72%; height: auto; transform: translateX(-50%); }
+.model-ready .visor-poster { display: none; }
+.world { overflow: hidden; opacity: 0; background: radial-gradient(ellipse at 45% 60%, #142a5a, var(--ink-deep) 55%, var(--ink-night)); perspective: 850px; }
+.sphere { position: absolute; top: 50%; left: 50%; transform-style: preserve-3d; }
+.world-shade { background: var(--ink-deep); opacity: 0; }
+.inside-copy { position: absolute; left: 50%; top: 35%; width: min(39%, 610px); color: var(--bone); opacity: 0; visibility: hidden; z-index: 2; }
+.inside-copy p { font-size: clamp(28px, 2.9vw, 56px); line-height: 1.04; letter-spacing: -.045em; font-weight: 600; margin: 0 0 32px; text-shadow: 0 0 4px var(--ink-night), 0 2px 28px var(--ink-night); }
+.dual-button { display: inline-flex; align-items: center; }
+.dual-button i, .dual-button span { display: inline-flex; align-items: center; justify-content: center; height: clamp(46px, 2.85vw, 58px); border-radius: clamp(19px, 1.2vw, 25px); padding: 0 clamp(20px, 1.65vw, 34px); font-size: clamp(13px, .78vw, 16px); font-weight: 600; background: var(--bone); color: var(--ink-deep); transition: background .25s, color .25s; }
+.dual-button i { font-family: Arial, sans-serif; font-weight: 400; font-style: normal; font-size: 21px; padding: 0; aspect-ratio: 1; }
+/* Gold wipes up slowly on hover and drops away quickly on leave, like the reference buttons. */
+.dual-button span { background-color: var(--bone); background-image: linear-gradient(var(--gold-bright), var(--gold-bright)); background-repeat: no-repeat; background-position: 50% 100%; background-size: 100% 0%; transition: background-size .4s var(--ease-card); }
+.dual-button:hover span, .dual-button:focus-visible span { background-size: 100% 100%; transition-duration: 1.1s; }
+.dual-button:hover i, .dual-button:focus-visible i { background: var(--gold-bright); }
+
+/* Label that trails the cursor over things you can open (see interaction/pointer.js). */
+.cursor-pill { position: fixed; left: 0; top: 0; z-index: 200; display: flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 999px; pointer-events: none; background: var(--bone); color: var(--ink-deep); font: 600 11px / 1 var(--mono); letter-spacing: .14em; text-transform: uppercase; opacity: 0; scale: .88; transition: opacity .18s, scale .18s; }
+.cursor-pill.on { opacity: 1; scale: 1; transition-duration: .3s; }
+
+/* Project tile: used on the globe and for the tiles that fly into the project boxes. */
+.slide {
+  --accent: var(--gold-bright);
+  position: absolute; display: flex; flex-direction: column; justify-content: flex-end; gap: .45em;
+  padding: .8em .9em; overflow: hidden; border-radius: 4px; color: var(--bone);
+  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 34%, var(--ink-deep)), var(--ink-night) 78%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.slide.is-featured { box-shadow: inset 0 0 0 2px var(--accent), 0 0 calc(var(--tile-width, 100px) * .12) color-mix(in srgb, var(--accent) 45%, transparent); }
+.slide.is-repo { --accent: #8fa8e6; background: linear-gradient(140deg, #14254d, var(--ink-night) 80%); box-shadow: inset 0 0 0 1px #6f93f533; }
+.slide.is-repo b { font-size: 1.45em; line-height: 1; overflow-wrap: anywhere; opacity: .9; }
+.slide b, .slide i { opacity: var(--label, 1); }
+.slide b { font: 400 2.3em / .9 var(--display); text-transform: uppercase; }
+.slide i { font: normal .6em / 1.25 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.sphere .slide { width: var(--tile-width); height: calc(var(--tile-width) * .5625); margin-left: calc(var(--tile-width) * -.5); margin-top: calc(var(--tile-width) * -.28125); font-size: calc(var(--tile-width) * .062); }
+.ghosts { position: fixed; inset: 0; z-index: 3; pointer-events: none; visibility: hidden; }
+.ghosts .slide { top: 0; left: 0; width: 100px; height: 100px; transform-origin: 0 0; font-size: 6.5px; will-change: transform; }
+
+@media (min-width: 1800px) { :root { --display-size: clamp(82px, 6.83vw, 170px); } }
+@media (max-width: 800px) {
+  :root { --display-size: clamp(70px, 13vw, 110px); }
+  .intro-title { top: 20%; }
+  .inside-copy { width: 82%; left: 9%; text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vr-journey { height: auto; }
+  .vr-stage { height: auto; min-height: 100svh; padding: 20svh 20px 8vh; display: grid; justify-items: center; align-content: center; gap: 26px; }
+  .intro-title b { transform: none !important; }
+  .intro-title, .inside-copy, .visor-poster { position: static; transform: none; width: min(100%, 550px); }
+  .visor-poster { order: 1; width: min(78%, 480px); }
+  .inside-copy { visibility: visible; opacity: 1; order: 2; text-align: center; }
+  .inside-copy p { font-size: 23px; margin: 0 0 18px; }
+  .world, .world-shade, .visor { display: none; }
+  .dual-button i, .dual-button span { transition: none; }
+  .stars { animation: none; }
+}

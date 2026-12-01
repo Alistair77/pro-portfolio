@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1250" height="900" viewBox="0 0 1250 900">
+  <!-- Stand-in until assets/me/portrait.png exists: a cut-out head-and-shoulders silhouette. -->
+  <defs>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5b5048"/>
+      <stop offset="1" stop-color="#3a322d"/>
+    </linearGradient>
+    <linearGradient id="lens" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f2c766"/>
+      <stop offset=".55" stop-color="#eeac1a"/>
+      <stop offset="1" stop-color="#7a4c0c"/>
+    </linearGradient>
+  </defs>
+  <path d="M120 900 C 150 700 330 640 470 610 L 780 610 C 920 640 1100 700 1130 900 Z" fill="#8b8580"/>
+  <path d="M520 560 L 730 560 L 750 660 L 500 660 Z" fill="url(#skin)"/>
+  <ellipse cx="625" cy="330" rx="185" ry="250" fill="url(#skin)"/>
+  <path d="M455 290 C 470 250 780 250 795 290 L 790 345 C 760 380 690 372 652 345 L 598 345 C 560 372 490 380 460 345 Z" fill="url(#lens)"/>
+  <text x="625" y="860" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="26" fill="#f4efe6" opacity=".75">Stand-in · add assets/me/portrait.png</text>
+</svg>

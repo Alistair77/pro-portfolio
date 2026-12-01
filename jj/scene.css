@@ -1,0 +1,209 @@
+/* Signature-moments scene: portrait hero -> diagonal field wipe -> card rail -> quote.
+   Desktop pins one 100svh pane for 650vh of scroll (then the quote holds for 140vh, the reference's long pause).
+   Phones and reduced motion get the stacked flow at the bottom of this file. */
+.jj-scene {
+  --vu: min(1vw, 17.28px, 1.8vh);
+  position: relative;
+  height: calc(750vh + 140vh);
+  background: var(--ink-deep);
+  color: var(--bone);
+}
+.jj-pane { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: clip; isolation: isolate; }
+
+/* Site header: a light bar underneath, and a dark copy clipped to the cream hero by the same edge as the wipe. */
+.jj-header { position: fixed; z-index: 90; top: 0; inset-inline: 0; height: 104px; pointer-events: none; }
+.jj-header-bar { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 28px 48px; color: var(--bone); }
+.jj-header-bar.is-dark { color: var(--ink-deep); clip-path: polygon(0 0, 100% 0, 100% var(--hr, 104px), 0 var(--hl, 104px)); }
+.jj-header-bar.is-dark * { pointer-events: none; }
+.jj-logo { pointer-events: auto; display: block; line-height: 0; color: inherit; transition: transform .3s ease-out; animation: jj-slide-left 1.1s var(--ease-reveal) .36s both; }
+.jj-logo:hover { transform: scale(1.1); }
+.jj-logo svg { height: 48px; width: auto; }
+.jj-burger { pointer-events: auto; margin: 1px -16px 0 0; padding: 16px; border: 0; background: none; color: inherit; cursor: pointer; animation: jj-slide-right 1.1s var(--ease-reveal) .36s both; }
+.jj-burger svg { display: block; width: 32px; height: 14px; }
+.jj-nav { position: absolute; top: 88px; right: 48px; pointer-events: auto; display: grid; min-width: 220px; padding: 10px; border-radius: 14px; background: var(--ink-deep); box-shadow: 0 12px 40px #0006; }
+.jj-nav a { padding: 10px 12px; border-radius: 9px; color: var(--bone); font: 500 14px/1.2 var(--body); }
+.jj-nav a:hover, .jj-nav a:focus-visible { background: #1a2540; }
+
+/* Hero (cream, the layer the field wipe cuts away). --w is the wipe progress 0..1. */
+.jj-hero {
+  --u: clamp(12px, calc(var(--vu) * 14 / 14.4), 22px);
+  position: absolute; z-index: 40; inset: 0; overflow: hidden;
+  background: var(--sand); color: var(--ink-deep);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--w, 0) * 180%), 0 calc(100% - var(--w, 0) * 120%));
+}
+.jj-hero-bg { position: absolute; inset: 0; }
+.jj-hero-bg::before { content: ""; position: absolute; inset: 0; background: url("../assets/textures/leather.webp") 0 0 / 512px; mix-blend-mode: overlay; opacity: .55; }
+.jj-marquees { position: absolute; top: -6vh; inset-inline: 0; height: 112vh; display: flex; flex-direction: column; gap: 2vh; }
+.jj-marquee { flex: 0 0 55vh; overflow: hidden; mix-blend-mode: soft-light; opacity: .5; }
+.jj-marquee-track { display: flex; gap: 8vw; width: max-content; padding-inline: 4vw; animation: jj-marquee-left 90s linear infinite; }
+.jj-marquee:nth-child(2) .jj-marquee-track { animation-name: jj-marquee-right; animation-duration: 70s; }
+.jj-marquee-track span { font: 400 76vh/.73 var(--display); text-transform: uppercase; color: var(--ink-deep); filter: blur(1px); white-space: nowrap; }
+.jj-hero-light { position: absolute; inset: 0; z-index: 5; pointer-events: none; mix-blend-mode: soft-light; background: radial-gradient(ellipse 60% 55% at 50% 40%, #ffffffe6, transparent 70%), radial-gradient(ellipse at 50% 50%, transparent 55%, #00000073); }
+.jj-hero-scale { position: absolute; inset: 0; transform: scale(calc(1 - var(--w, 0) * .18)); transform-origin: 50% 100%; }
+.jj-portrait { position: absolute; z-index: 30; bottom: -6%; left: 50%; height: 98%; width: auto; max-width: none; transform-origin: 50% 70%;
+  /* --px/--py/--pry/--prx come from interaction/pointer.js: a slow drift and turn toward the mouse. */
+  transform: translateX(-50%) translate(var(--px, 0px), var(--py, 0px)) perspective(1400px) rotateY(var(--pry, 0deg)) rotateX(var(--prx, 0deg)); }
+.jj-col { position: absolute; z-index: 20; top: min(74%, calc(100% - 76px - var(--u) * 6.875)); width: 21ch; font: 400 var(--u)/1.375 var(--body); letter-spacing: .005em; }
+.jj-col p { margin: 0; }
+/* Keeps the small captions readable over the leopard print. */
+.jj-col p, .jj-hero-phone { text-shadow: 0 0 2px var(--sand), 0 0 6px var(--sand), 0 0 12px var(--sand); }
+.jj-col-left { left: 48px; }
+.jj-col-right { right: 48px; }
+.jj-mini-card { position: absolute; left: 0; bottom: calc(100% + var(--u) * 24 / 14); width: calc(var(--u) * 144 / 14); perspective: 1500px; }
+.jj-mini-card .jj-card { transform: translateZ(calc(var(--hover, 0) * 46px)) rotateX(var(--rx, 0deg)) rotateY(var(--ry-cursor, 0deg)) scale(calc(1 + var(--hover, 0) * .05)); transition: transform .2s var(--ease-card); }
+.jj-signature { position: absolute; right: calc(var(--u) * -4 / 14); bottom: calc(100% + var(--u) * 24 / 14); width: calc(var(--u) * 300 / 14); height: auto; clip-path: inset(-10% 100% -10% 0); animation: jj-sign 1.1s cubic-bezier(.5, 0, .3, 1) .7s forwards; }
+.jj-wordmark { position: absolute; z-index: 50; top: 0; inset-inline: 0; margin: 0; padding-top: 34px; text-align: center; font: 400 31px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; transform: scale(calc(1 - var(--w, 0) * .18)); }
+.jj-hero-phone, .jj-pager { display: none; }
+.jj-reveal { animation: jj-reveal 1.3s var(--ease-reveal) both; }
+.jj-type span { visibility: hidden; }
+.jj-type span.on { visibility: visible; }
+
+/* Cards (shared by the hero card, the rail and the flyer). Gold frame and glow are part of the art. */
+.jj-card {
+  position: relative; margin: 0; aspect-ratio: 1036 / 1519; border-radius: 4%;
+  filter: drop-shadow(0 calc(8px + 26px * var(--hover, 0)) calc(16px + 34px * var(--hover, 0)) rgba(0, 0, 0, calc(.28 + .32 * var(--hover, 0))));
+}
+/* Gold bevel frame around plain photos; a blue-gold wash ties black-and-white shots into the set. */
+.jj-card, .jj-flyer-face {
+  padding: 3.4%;
+  background: linear-gradient(135deg, #8a5a12, #f6d27a 28%, #d4a24a 50%, #7a4c0c 76%, #f1c76a);
+  box-shadow: inset 0 0 0 1px #fff3c44d, inset 0 0 0 calc(var(--vu) * .3) #00000026;
+}
+.jj-card img, .jj-flyer-face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; border-radius: 2.6%; }
+.jj-card > img + i, .jj-flyer-face > img + i { position: absolute; inset: 3.4%; border-radius: 2.6%; pointer-events: none; mix-blend-mode: soft-light; background: radial-gradient(ellipse 80% 60% at 50% 0%, #f2c76659, transparent 60%), radial-gradient(ellipse at 50% 110%, #2f5bd8b3, transparent 65%); }
+.jj-card::before, .jj-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; transition: opacity .25s; }
+.jj-card::before { background: linear-gradient(102deg, transparent 36%, #ffffff47 46%, #ffffff9e 50%, #ffffff47 54%, transparent 64%) calc(var(--mx, .5) * 100%) 0 / 260% 100% no-repeat; mix-blend-mode: screen; opacity: calc(.85 * var(--hover, 0)); }
+.jj-card::after { background: linear-gradient(115deg, #5a8cff29, transparent 38%, transparent 62%, #5ac8ff29); mix-blend-mode: color-dodge; opacity: calc(.7 * var(--hover, 0)); box-shadow: inset 0 0 0 1px #ffffff80, inset 0 0 18px #ffffff2e; }
+
+/* Field: dark turf under the hero, holding the headline, grain, yard rail, light and card rail. */
+.jj-field { position: absolute; inset: 0; isolation: isolate; background: var(--ink-deep); }
+.jj-headline {
+  position: absolute; z-index: 5; top: 0; inset-inline: 0; margin: 0; padding-top: 5.3vh; overflow: hidden;
+  text-align: center; white-space: nowrap; text-transform: uppercase; letter-spacing: -.03em;
+  font: 400 max(min(80px, 12vw), calc(var(--vu) * 18.6)) / .83 var(--display);
+  color: transparent; background: url("../assets/textures/turf-soft.webp") 0 0 / 200px, linear-gradient(to bottom, var(--royal) 49%, transparent); background-blend-mode: soft-light, normal; -webkit-background-clip: text; background-clip: text;
+  opacity: var(--fade, 1);
+}
+/* Turf grain: a textured mid-grey multiplied over the field darkens it the way the reference does and adds tooth. */
+.jj-grain { position: absolute; inset: 0; z-index: 8; pointer-events: none; background: url("../assets/textures/turf-soft.webp") 0 0 / 200px, #4f4f4f; background-blend-mode: overlay; mix-blend-mode: multiply; }
+.jj-yards {
+  position: absolute; z-index: 15; top: 0; left: 0; height: 100%; width: calc(76vw * 5); padding: 0 2vw;
+  display: flex; justify-content: space-between; pointer-events: none; opacity: var(--fade, 1);
+  -webkit-mask-image: linear-gradient(transparent, #0006 50%, #000); mask-image: linear-gradient(transparent, #0006 50%, #000);
+}
+.jj-hash { width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+.jj-hash i { display: block; width: 1px; height: 2.5vh; background: var(--bone); opacity: .18; }
+.jj-line { width: 1px; background: #f4efe61a; }
+.jj-num { position: relative; width: 1px; background: #f4efe624; }
+.jj-num b { position: absolute; left: 50%; bottom: max(13%, calc(50% - var(--vu) * 23.125)); transform: translateX(-50%); font: 400 clamp(48px, calc(var(--vu) * 9), 131px) / 1 var(--display); letter-spacing: .07em; color: transparent; -webkit-text-stroke: 1px #f4efe638; }
+.jj-light, .jj-tone { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; }
+/* Snake-skin scales behind the quote: fades in as the field turns blue, keeps the blue underneath. */
+.jj-snake { position: absolute; inset: 0; z-index: 27; pointer-events: none; background: url("../assets/textures/snake.webp") 0 0 / 384px; mix-blend-mode: overlay; opacity: var(--snake, 0); }
+.jj-light { z-index: 25; opacity: var(--light, 0); background: linear-gradient(115deg, transparent 20%, #ffffff1a 35%, transparent 50%, #ffffff14 65%, transparent 80%), radial-gradient(60% 45% at 45% 20%, #3d6be08c, transparent 70%), linear-gradient(to bottom, transparent 55%, #00000059); }
+.jj-tone { z-index: 26; opacity: var(--tone, 0); background: radial-gradient(ellipse 55% 50% at 50% 48%, #ffffff8c, transparent 70%), radial-gradient(ellipse at 50% 50%, transparent 50%, #00000080); }
+.jj-cards { position: absolute; z-index: 30; inset-block: 0; left: 0; display: flex; align-items: center; gap: 16vw; margin: 0; padding: 0 8vw 0 14vw; list-style: none; perspective: 1200px; will-change: transform; }
+.jj-slot { flex: 0 0 calc(var(--vu) * 16); transform: translateY(calc(var(--k) * min(1vh, var(--vu) * .625))); text-align: center; }
+.jj-slot .jj-card {
+  transform: translateZ(calc(var(--tz, 0px) + var(--hover, 0) * 46px)) rotateX(var(--rx, 0deg)) rotateY(calc(var(--ry, 0deg) + var(--ry-cursor, 0deg))) rotateZ(var(--rz, 0deg)) scale(calc(var(--sc, 1) * (1 + var(--hover, 0) * .05)));
+  transition: transform .55s var(--ease-card); cursor: pointer;
+}
+.jj-label, .jj-label-sm { margin-inline: calc(50% - max(50%, 113px)); font-family: var(--mono); text-transform: uppercase; transition: transform .25s ease; transform: translateY(calc(var(--hover, 0) * 24px)); }
+.jj-label { margin-top: calc(var(--vu) * 20 / 14.4); margin-bottom: 0; font-size: max(13px, calc(var(--vu) * .95)); line-height: 1.55; letter-spacing: .12em; color: var(--bone); }
+.jj-label-sm { white-space: nowrap; margin-top: 8px; margin-bottom: 0; font-size: max(11px, calc(var(--vu) * .78)); line-height: 1.55; letter-spacing: .16em; color: var(--taupe); opacity: .8; }
+
+/* Flyer: the hero card spins out and lands on the first rail slot. */
+.jj-flyer { position: absolute; z-index: 45; top: 0; left: 0; width: calc(var(--vu) * 16); aspect-ratio: 1036 / 1519; perspective: 1500px; filter: drop-shadow(0 8px 16px #00000047); visibility: hidden; pointer-events: none; }
+.jj-flyer-inner { position: absolute; inset: 0; transform-style: preserve-3d; }
+.jj-flyer-face { position: absolute; inset: 0; margin: 0; border-radius: 4%; overflow: hidden; backface-visibility: hidden; }
+.jj-flyer-face img { width: 100%; height: 100%; object-fit: cover; }
+.jj-flyer-back { transform: rotateY(180deg); }
+
+/* Quote: pinned over the field; hidden on desktop until the script reveals it. */
+.jj-quote { position: absolute; inset: 0; z-index: 45; pointer-events: none; color: var(--taupe); visibility: hidden; }
+.jj-quote-stage { position: absolute; inset: 0; }
+.jj-quote-wrap { position: absolute; margin: 0; left: 50%; top: 50%; width: max-content; text-align: center; transform: translate(-50%, calc(-50% + var(--dy, 0px))); }
+.jj-quote-mark { display: block; height: calc(clamp(60px, calc(var(--vu) * 7), 130px) * .36); font: 400 calc(clamp(60px, calc(var(--vu) * 7), 130px) * .9) / .8 var(--display); letter-spacing: 0; opacity: .55; transform: translateY(var(--gy, 0px)); }
+.jj-quote-lines { position: relative; margin-top: calc(var(--vu) * 48 / 14.4); transform: scale(var(--qs, 1)); }
+.jj-quote-text, .jj-quote-ghost { margin: 0; font: 400 calc(var(--vu) * 8.9) / 1 var(--display); letter-spacing: -.015em; text-transform: uppercase; white-space: nowrap; }
+.jj-quote-text { visibility: var(--qv, inherit); }
+.jj-quote-text span, .jj-quote-ghost span { display: block; width: max-content; margin-inline: auto; }
+.jj-quote-text span { clip-path: polygon(0 -15%, var(--x, 118%) -15%, calc(var(--x, 118%) - 18%) 115%, 0 115%); }
+.jj-quote-ghost { position: absolute; inset: 0; color: transparent; background: radial-gradient(circle, #d8d8d8 34%, transparent 42%) 0 0 / 4.2px 4.2px; -webkit-background-clip: text; background-clip: text; opacity: var(--go, 0); transform: translateX(var(--gx, 0px)) scale(var(--gs, 1)); }
+.jj-quote-ghost span { clip-path: polygon(var(--x, 0%) -15%, 100% -15%, 100% 115%, calc(var(--x, 0%) - 18%) 115%); }
+.jj-quote-sub { position: absolute; top: 100%; left: 50%; width: calc(var(--vu) * 31.5); margin: calc(var(--vu) * 48 / 14.4) 0 0; font: 400 max(13px, calc(var(--vu) * 1.05)) / 1.625 var(--body); letter-spacing: .01em; color: #f7f3ef; white-space: normal; opacity: var(--so, .85); transform: translateX(-50%) translateY(var(--sy, 0px)) scale(var(--qs, 1)); transform-origin: 50% 0; }
+
+@keyframes jj-marquee-left { to { transform: translateX(-50%); } }
+@keyframes jj-marquee-right { from { transform: translateX(-50%); } to { transform: none; } }
+@keyframes jj-sign { to { clip-path: inset(-10% 0 -10% 0); } }
+@keyframes jj-reveal { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes jj-slide-left { from { opacity: 0; transform: translateX(-32px); } }
+@keyframes jj-slide-right { from { opacity: 0; transform: translateX(32px); } }
+
+/* Phones and reduced motion: no pinning, the scene stacks as hero -> field + card scroller -> quote. */
+@media (max-width: 767px), (max-aspect-ratio: 1/1), (prefers-reduced-motion: reduce) {
+  .jj-scene { --pu: min(1vw, .5lvh); height: auto; }
+  .jj-pane { position: relative; height: auto; overflow: visible; }
+  .jj-header { height: 84px; }
+  .jj-header-bar { padding: 20px 24px; }
+  .jj-logo svg { height: 36px; }
+  .jj-nav { top: 72px; right: 24px; }
+  .jj-hero { position: relative; height: 100vh; height: 100lvh; clip-path: none; }
+  .jj-hero-scale, .jj-wordmark { transform: none; }
+  .jj-marquee { flex-basis: 42vh; }
+  .jj-marquee-track span { font-size: 58vh; }
+  .jj-col { display: none; }
+  .jj-hero-phone { display: block; position: absolute; z-index: 20; top: 11.5lvh; left: 24px; max-width: 208px; margin: 0; font: 400 12.5px/1.4 var(--body); }
+  .jj-col-right { display: block; top: 11.5lvh; right: 24px; width: 82px; }
+  .jj-col-right p { display: none; }
+  .jj-col-right .jj-signature { position: static; width: 82px; }
+  .jj-portrait { height: 83%; }
+  .jj-wordmark { padding-top: 30px; font-size: 21px; }
+  .jj-field { position: relative; z-index: 41; min-height: 100lvh; margin-top: -10vw; padding: calc(10vw + 54px) 0 40px; clip-path: polygon(0 10vw, 100% 0, 100% 100%, 0 100%); }
+  .jj-headline { position: relative; padding: 0; opacity: 1; font-size: calc(var(--pu) * 18.3); background: url("../assets/textures/turf-soft.webp") 0 0 / 200px, #4f78e0; background-blend-mode: soft-light; -webkit-background-clip: text; background-clip: text; }
+  .jj-yards, .jj-light, .jj-tone, .jj-snake, .jj-flyer { display: none; }
+  .jj-cards { position: relative; z-index: 30; inset: auto; align-items: flex-start; gap: 14px; padding: 0 24px; overflow-x: auto; perspective: none; transform: none !important; scrollbar-width: none; }
+  .jj-cards::-webkit-scrollbar { display: none; }
+  .jj-slot { flex: 0 0 calc(var(--pu) * 66); transform: none; }
+  .jj-slot .jj-card { transform: none; visibility: visible !important; }
+  .jj-label { margin-top: 20px; font-size: 13px; letter-spacing: .12em; }
+  .jj-pager { position: relative; z-index: 30; display: flex; justify-content: center; gap: 18px; margin-top: 24px; }
+  .jj-pager i { width: 6px; height: 6px; border-radius: 3px; background: var(--bone); opacity: .3; transition: width .3s, opacity .3s; }
+  .jj-pager i.on { width: 18px; opacity: 1; }
+  .jj-quote { position: relative; inset: auto; z-index: 41; height: 300vh; height: 300lvh; visibility: visible; background: var(--ink-deep); }
+  .jj-quote::before { content: ""; position: absolute; inset: 0; background: url("../assets/textures/snake.webp") 0 0 / 320px; mix-blend-mode: overlay; opacity: .55; }
+  .jj-quote-stage { position: sticky; inset: auto; top: 0; height: 100vh; height: 100lvh; display: grid; place-items: center; overflow: hidden; }
+  .jj-quote-wrap { position: relative; left: auto; top: auto; width: auto; transform: translate3d(0, var(--my, 0%), 0) scale(var(--ms, 1)); }
+  .jj-quote-mark { height: 27px; font-size: 68px; }
+  .jj-quote-lines { margin-top: 40px; transform: none; }
+  .jj-quote-text, .jj-quote-ghost { font-size: calc(var(--pu) * 15); }
+  .jj-quote-ghost { color: var(--taupe); background: none; transform: none; }
+  .jj-quote-sub { position: static; width: auto; max-width: min(30em, 86vw); margin: 40px auto 0; font-size: 15px; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jj-marquee-track, .jj-reveal, .jj-logo, .jj-burger { animation: none; }
+  .jj-signature { animation: none; clip-path: none; }
+  .jj-slot .jj-card, .jj-label, .jj-label-sm { transition: none; }
+}
+
+/* Card buttons open a panel listing that card's projects (the reference opens a video here). */
+button.jj-card { display: block; width: 100%; border: 0; font: inherit; color: inherit; cursor: pointer; }
+html:has(.jj-panel[open]) { overflow: hidden; }
+.jj-panel {
+  width: min(1010px, 92vw); max-height: 88vh; padding: clamp(20px, 2.4vw, 40px); overflow: auto;
+  border: 0; border-radius: 16px; color: var(--bone); background: var(--ink-night);
+  box-shadow: inset 0 0 0 1px #f2c76633, 0 30px 80px #000a;
+}
+.jj-panel::backdrop { background: #04070fcc; backdrop-filter: blur(6px); }
+.jj-panel[open] { animation: jj-panel-in .7s var(--ease-card) both; }
+.jj-panel-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: clamp(18px, 2vw, 30px); }
+.jj-panel-head .eyebrow { margin-bottom: 12px; }
+.jj-panel h2 { margin: 0; font: 400 clamp(44px, 5vw, 90px) / .86 var(--display); text-transform: uppercase; }
+.jj-panel form { margin: 0; }
+.jj-panel-close { padding: 10px 18px; border: 0; border-radius: 999px; background: var(--bone); color: var(--ink-deep); font: 600 12px / 1 var(--mono); letter-spacing: .14em; text-transform: uppercase; transition: background .25s; }
+.jj-panel-close:hover, .jj-panel-close:focus-visible { background: var(--gold-bright); }
+.jj-panel-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; text-align: left; }
+.jj-panel .case { min-height: 0; }
+.jj-panel .case-top { padding-bottom: 28px; }
+@keyframes jj-panel-in { from { opacity: 0; transform: perspective(1200px) rotateY(-80deg) scale(.55); } }
+@media (max-width: 767px) { .jj-panel-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .jj-panel[open] { animation: none; } }

@@ -1,0 +1,47 @@
+/* Six project boxes. The globe tiles land on these; --accent per box keeps tile and box in step. */
+.projects {
+  position: relative; isolation: isolate; text-align: center; color: var(--bone);
+  padding: clamp(110px, 9vw, 170px) 8.35% clamp(96px, 6.8vw, 142px);
+  background: var(--ink-deep);
+}
+.projects-title { position: relative; z-index: 1; margin: 0 0 clamp(36px, 3.4vw, 70px); font: 400 clamp(60px, 7.6vw, 150px) / .86 var(--display); letter-spacing: -.005em; text-transform: uppercase; }
+.projects-title em { font-style: normal; color: var(--gold-bright); }
+.case-grid { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; text-align: left; }
+.case {
+  --pad: clamp(18px, 1.7vw, 34px);
+  display: flex; flex-direction: column; min-height: max(240px, 20vw); border-radius: clamp(12px, .85vw, 18px); color: var(--taupe);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 16%, #111b30), #0b1222 72%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+  transition: box-shadow .3s, transform .3s var(--ease-card);
+}
+.case-top { display: flex; flex: 1; align-items: flex-start; justify-content: space-between; padding: var(--pad); }
+.case-icon { width: clamp(30px, 2.5vw, 50px); height: auto; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.case-badge { padding: 8px 11px; border-radius: 999px; font: 400 11px / 1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--taupe); box-shadow: inset 0 0 0 1px #f4efe629; }
+.case-arrow { display: grid; place-items: center; width: clamp(32px, 2.3vw, 44px); aspect-ratio: 1; border-radius: 11px; font: 400 18px / 1 var(--body); color: var(--bone); box-shadow: inset 0 0 0 1px #f4efe640; transition: background .25s, color .25s, box-shadow .25s; }
+.case-info { padding: 0 var(--pad) var(--pad); }
+.case-tags { margin: 0 0 12px; font: 400 max(11px, .7vw) / 1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.case h3 { margin: 0 0 10px; font: 400 clamp(32px, 2.7vw, 54px) / .9 var(--display); text-transform: uppercase; color: var(--bone); }
+.case h3 { transition: color .4s var(--ease-card); }
+a.case:hover h3, a.case:focus-visible h3, article.case:hover h3 { color: var(--accent); }
+.case-reveal p { margin: 0; max-width: 38ch; font-size: clamp(14px, .9vw, 16px); line-height: 1.5; color: #d9d2c8; }
+a.case:hover, a.case:focus-visible { transform: translateY(-4px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent), 0 18px 40px #0007; }
+a.case:hover .case-arrow, a.case:focus-visible .case-arrow { background: var(--accent); color: var(--ink-deep); box-shadow: none; }
+article.case:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+@media (max-width: 1090px) { .projects { padding-inline: 5%; } }
+@media (max-width: 900px) { .case-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .case-grid { grid-template-columns: 1fr; }
+  .case { min-height: 0; }
+  .case-top { padding-bottom: 28px; }
+}
+@media (prefers-reduced-motion: reduce) { .case, .case-arrow { transition: none; } a.case:hover { transform: none; } }
+
+/* Under the six boxes: the rest of the work lives on GitHub. */
+.projects-more { position: relative; z-index: 1; margin-top: clamp(40px, 3.6vw, 72px); }
+/* Seam into contact: the snake skin from the quote, then the contact wall's grain (drawn unblended,
+   as the contact stage shows it) fade in over the bottom of this section, so the colour shifts slowly.
+   Both are bottom-aligned so their tiles run on unbroken into the contact section. */
+.projects::before, .projects::after { content: ""; position: absolute; inset: auto 0 0; height: 45%; z-index: 0; pointer-events: none; -webkit-mask-image: linear-gradient(transparent, #000); mask-image: linear-gradient(transparent, #000); }
+.projects::before { height: 35%; background: url("../assets/textures/snake.webp") 0 100% / 384px; mix-blend-mode: soft-light; opacity: .45; }
+.projects::after { background: url("../assets/textures/turf-soft.webp") 0 100% / 256px; opacity: .3; }

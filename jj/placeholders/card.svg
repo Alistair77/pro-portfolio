@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1036" height="1519" viewBox="0 0 1036 1519">
+  <!-- Stand-in photo for a card slot; the gold frame comes from CSS (.jj-card). -->
+  <defs>
+    <radialGradient id="glow" cx=".5" cy=".38" r=".75">
+      <stop offset="0" stop-color="#3d6be0"/>
+      <stop offset=".55" stop-color="#12285e"/>
+      <stop offset="1" stop-color="#08101e"/>
+    </radialGradient>
+  </defs>
+  <rect width="1036" height="1519" fill="url(#glow)"/>
+  <circle cx="518" cy="560" r="170" fill="#f2c766" opacity=".16"/>
+  <text x="518" y="1340" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="44" letter-spacing="6" fill="#f4efe6" opacity=".7">YOUR CARD</text>
+</svg>
