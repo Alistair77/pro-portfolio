@@ -352,7 +352,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
     camera.far = dist * 1.6
     camera.lookAt(W / 2, -H / 2, 0)
     camera.updateProjectionMatrix()
-    stage.S = clamp(Math.min(W, H * 1.4) * 0.19, 118, 226)
+    stage.S = clamp(Math.min(W, H * 1.4) * 0.27, 150, 320)
     prevBox = null
     stage.pet?.resize?.()
   }
