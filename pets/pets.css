@@ -1,0 +1,15 @@
+/* Hero pet picker: a small pill of animal buttons under the profile links. */
+.pet-picker { position: absolute; z-index: 50; top: 84px; right: 124px; display: flex; gap: 4px; margin: 0; padding: 4px; border-radius: 999px; background: #f4efe6b8; box-shadow: inset 0 0 0 1.5px #0c122233; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.pet-picker[hidden] { display: none; }
+.pet-picker button { display: grid; place-items: center; width: 34px; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink-deep); cursor: pointer; transition: background .25s, color .25s, transform .25s var(--ease-card); }
+.pet-picker svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pet-picker button:hover { transform: translateY(-2px); }
+.pet-picker button[aria-pressed="true"] { background: var(--ink-deep); color: var(--gold-bright); }
+.pet-picker button:focus-visible { outline: 2px solid var(--ink-deep); outline-offset: 2px; }
+@media (max-width: 767px), (max-aspect-ratio: 1/1), (prefers-reduced-motion: reduce) {
+  .pet-picker { top: 70px; right: 76px; }
+  .pet-picker button { width: 30px; }
+  .pet-picker svg { width: 18px; height: 18px; }
+}
+@media (max-width: 767px) { .pet-picker { top: calc(11.5lvh + 96px); right: 24px; } }
+@media (prefers-reduced-motion: reduce) { .pet-picker button { transition: none; } }

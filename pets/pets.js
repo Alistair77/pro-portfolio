@@ -1,0 +1,43 @@
+// Hero pet picker. three.js and the chosen pet load only when a pet is on,
+// and only once the opening loader is gone. The choice is remembered.
+const picker = document.querySelector(".pet-picker")
+const PETS = ["chameleon", "snake", "octopus", "butterfly", "none"]
+const read = () => { try { return localStorage.getItem("pet") } catch { return null } }
+let want = PETS.includes(read()) ? read() : "chameleon"
+let stage = null
+
+const html = document.documentElement
+const ready = new Promise((resolve) => {
+  if (!html.classList.contains("is-loading")) return resolve()
+  new MutationObserver((_, o) => { if (!html.classList.contains("is-loading")) { o.disconnect(); resolve() } })
+    .observe(html, { attributes: true, attributeFilter: ["class"] })
+})
+
+async function show(name) {
+  want = name
+  for (const b of picker.querySelectorAll("[data-pet]")) b.setAttribute("aria-pressed", String(b.dataset.pet === name))
+  await ready
+  if (want !== name) return
+  if (name === "none") return stage?.use(null)
+  try {
+    const [{ createStage }, mod] = await Promise.all([import("./engine.js"), import(`./${name}.js`)])
+    if (want !== name) return // another pick landed while this one loaded
+    stage ||= createStage()
+    stage.use(mod.default)
+  } catch (err) {
+    // no WebGL (or a load failure): no pets, and no picker promising them
+    console.warn("pets off:", err)
+    picker.hidden = true
+  }
+}
+
+if (picker) {
+  picker.hidden = false
+  picker.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pet]")
+    if (!b || b.dataset.pet === want) return
+    try { localStorage.setItem("pet", b.dataset.pet) } catch {}
+    show(b.dataset.pet)
+  })
+  show(want)
+}
