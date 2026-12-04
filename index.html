@@ -10,6 +10,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="loader/loader.css">
+  <link rel="stylesheet" href="cv/cv.css">
   <script>
     // Show the opening loader only when scripts run; a backstop clears it if loader.js never does.
     document.documentElement.classList.add("has-loader", "is-loading");
@@ -65,7 +66,8 @@
           </div>
         </div>
         <div class="jj-hero-light" aria-hidden="true"></div>
-        <ul class="jj-social jj-reveal" aria-label="Profiles">
+        <ul class="jj-social jj-reveal" aria-label="Profiles and CV">
+          <li><button class="jj-cv" type="button" data-cv-open aria-haspopup="dialog" data-cursor="Open"><span class="jj-cv-view">View </span>CV</button></li>
           <li><a href="https://github.com/Alistair77" target="_blank" rel="noopener" aria-label="GitHub" data-cursor="GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0C17.5 4.8 18.5 5 18.5 5c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5Z"/></svg></a></li>
           <li><a href="https://www.linkedin.com/in/alistair77/" target="_blank" rel="noopener" aria-label="LinkedIn" data-cursor="LinkedIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9.75h4V21H3Zm6.5 0h3.8v1.6h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5c0-1.2 0-2.8-1.7-2.8s-2 1.3-2 2.7V21h-4Z"/></svg></a></li>
         </ul>
@@ -227,6 +229,7 @@ with unspeakable results.</pre>
         <li><a href="https://github.com/Alistair77" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0C17.5 4.8 18.5 5 18.5 5c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5Z"/></svg><span>GitHub</span><small>Alistair77</small></a></li>
         <li><a href="https://www.linkedin.com/in/alistair77/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9.75h4V21H3Zm6.5 0h3.8v1.6h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5c0-1.2 0-2.8-1.7-2.8s-2 1.3-2 2.7V21h-4Z"/></svg><span>LinkedIn</span><small>in/alistair77</small></a></li>
         <li><a href="mailto:alistairar7@gmail.com"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m3.5 6 8.5 7 8.5-7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Email</span><small>alistairar7@gmail.com</small></a></li>
+        <li><button type="button" data-cv-open aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 2v6h6M9 13h8M9 17h6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>CV</span><small>View it here</small></button></li>
       </ul>
     </div>
     </div>
@@ -236,12 +239,27 @@ with unspeakable results.</pre>
     </footer>
   </section>
 </main>
+<dialog class="cv-viewer" aria-labelledby="cv-title">
+  <div class="cv-bar">
+    <h2 class="cv-title" id="cv-title">CV <small>Alistair Rodrigues</small></h2>
+    <div class="cv-actions">
+      <button class="cv-expand" type="button" aria-pressed="false">Expand</button>
+      <a class="cv-download" href="assets/cv/Alistair-Rodrigues-CV.pdf" download>Download PDF</a>
+      <button class="cv-close" type="button" aria-label="Close the CV">&times;</button>
+    </div>
+  </div>
+  <div class="cv-pages" tabindex="0" aria-label="CV pages">
+    <img src="assets/cv/page-1.webp" width="1700" height="2406" alt="CV page 1 of 2. Download the PDF for selectable text." loading="lazy" decoding="async">
+    <img src="assets/cv/page-2.webp" width="1700" height="2406" alt="CV page 2 of 2" loading="lazy" decoding="async">
+  </div>
+</dialog>
 <script src="loader/loader.js" defer></script>
 <script src="scroll/smooth-scroll.js" defer></script>
 <script src="script.js" defer></script>
 <script src="jj/scene.js" defer></script>
 <script src="contact/contact.js" defer></script>
 <script src="interaction/pointer.js" defer></script>
+<script src="cv/cv.js" defer></script>
 <script type="module" src="pets/pets.js"></script>
 </body>
 </html>

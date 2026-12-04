@@ -1,0 +1,47 @@
+/* CV viewer: opens over the page from the hero and contact buttons; Expand fills the screen. */
+html:has(.cv-viewer[open]) { overflow: hidden; }
+.cv-viewer {
+  width: min(860px, calc(100vw - 32px)); height: min(92svh, 1100px); max-width: none; max-height: none;
+  margin: auto; padding: 0; border: 0; border-radius: 18px; overflow: hidden; color: var(--bone);
+  background: var(--ink-night); box-shadow: 0 30px 80px #000a, inset 0 0 0 1px #f4efe61f;
+}
+.cv-viewer[open] { display: flex; flex-direction: column; animation: cv-in .45s var(--ease-reveal); }
+.cv-viewer::backdrop { background: #04070fcc; backdrop-filter: blur(6px); }
+.cv-viewer.is-expanded { width: 100vw; height: 100svh; border-radius: 0; }
+
+.cv-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 14px 22px; border-bottom: 1px solid #f4efe614; }
+.cv-title { margin: 0; font: 400 28px / 1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+.cv-title small { margin-left: 8px; font: 400 11px / 1 var(--mono); letter-spacing: .16em; color: var(--taupe); }
+.cv-actions { display: flex; align-items: center; gap: 8px; }
+.cv-actions :is(button, a) {
+  display: inline-grid; place-items: center; height: 38px; padding: 0 16px; border: 0; border-radius: 999px;
+  font: 600 13px / 1 var(--body); color: var(--bone); background: #f4efe612; transition: background .25s, color .25s;
+}
+.cv-actions :is(button, a):is(:hover, :focus-visible) { background: var(--gold-bright); color: var(--ink-deep); }
+.cv-close { width: 38px; padding: 0 !important; font-size: 22px !important; font-weight: 400 !important; }
+
+.cv-pages { flex: 1; overflow: auto; overscroll-behavior: contain; display: grid; justify-items: center; align-content: start; gap: 18px; padding: 22px; background: #1a2236; }
+.cv-pages img { display: block; width: 100%; max-width: 760px; height: auto; border-radius: 4px; background: #fff; box-shadow: 0 10px 30px #0008; }
+.cv-viewer.is-expanded .cv-pages img { max-width: 1180px; }
+.cv-pages:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: -2px; }
+@keyframes cv-in { from { opacity: 0; transform: translateY(16px) scale(.98); } }
+
+/* Hero "View CV" pill, beside the profile icons (styles from .jj-social a). */
+.jj-cv { display: grid; place-items: center; white-space: nowrap; height: 40px; padding: 0 16px; border: 0; border-radius: 999px; font: 600 13px / 1 var(--body); color: var(--ink-deep); background: none; box-shadow: inset 0 0 0 1.5px #0c122259; transition: background .25s, color .25s, box-shadow .25s, transform .25s var(--ease-card); }
+.jj-cv:hover, .jj-cv:focus-visible { background: var(--ink-deep); color: var(--gold-bright); box-shadow: none; transform: translateY(-2px); }
+
+@media (max-width: 767px), (max-aspect-ratio: 1/1) {
+  .jj-cv { height: 34px; padding: 0 12px; font-size: 12px; }
+}
+@media (max-width: 767px) {
+  .jj-cv-view { display: none; }
+  .cv-viewer { width: 100vw; height: 100svh; border-radius: 0; }
+  /* Already full screen on phones, so Expand zooms the pages instead (pan sideways to read). */
+  .cv-viewer.is-expanded .cv-pages { justify-items: start; }
+  .cv-viewer.is-expanded .cv-pages img { width: 220%; max-width: none; }
+  .cv-actions :is(button, a) { padding: 0 12px; }
+  .cv-bar { padding: 10px 10px 10px 16px; }
+  .cv-title small { display: none; }
+  .cv-pages { padding: 12px; gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .cv-viewer[open] { animation: none; } .jj-cv, .cv-actions :is(button, a) { transition: none; } }
