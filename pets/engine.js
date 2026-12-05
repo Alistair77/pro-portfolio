@@ -414,7 +414,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
   }
   stage.setBounce = (rgb) => hemi.groundColor.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace)
 
-  // What colour is the page under (x, y)? data-pet-color wins, then an
+  // What colour is the page under (x, y)? An element's petSample(x, y) or data-pet-color wins, then an
   // element's own background, then an image's average; transparent elements
   // pass through to whatever is behind them.
   const probe = document.createElement("canvas")
@@ -452,6 +452,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
     const els = document.elementsFromPoint(clamp(x, 0, stage.W - 1), clamp(y, 0, stage.H - 1))
     for (const el of els) {
       if (wrap.contains(el)) continue
+      if (el.petSample) return el.petSample(x, y) // a painted background (the hero silk) knows its own colour
       const tag = el.dataset?.petColor
       if (tag) return css(tag)
       if (el.tagName === "IMG" && el.complete && el.naturalWidth) {

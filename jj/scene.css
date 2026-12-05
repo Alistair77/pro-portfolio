@@ -39,6 +39,17 @@
 .jj-marquee:nth-child(2) .jj-marquee-track { animation-name: jj-marquee-right; animation-duration: 70s; }
 .jj-marquee-track span { font: 400 76vh/.73 var(--display); text-transform: uppercase; color: var(--ink-deep); filter: blur(1px); white-space: nowrap; }
 .jj-hero-light { position: absolute; inset: 0; z-index: 5; pointer-events: none; mix-blend-mode: soft-light; background: radial-gradient(ellipse 60% 55% at 50% 40%, #ffffffe6, transparent 70%), radial-gradient(ellipse at 50% 50%, transparent 55%, #00000073); }
+/* Silk (jj/silk.js): moving folds of colour under the leather grain and the marquees. */
+.jj-silk { position: absolute; inset: 0; z-index: -1; display: block; width: 100%; height: 100%; pointer-events: none; }
+/* Night silk: the hero goes dark, lit blue from the left and red from the right like the portrait.
+   The gradient is what shows before the shader starts, or without WebGL. */
+[data-silk="night"] .jj-hero { color: var(--bone); background: radial-gradient(70% 80% at 18% 35%, #1d3d9e, transparent 62%), radial-gradient(70% 80% at 84% 38%, #7a1430, transparent 62%), #0a0e1c; }
+[data-silk="night"] .jj-header-bar.is-dark { display: none; }
+[data-silk="night"] .jj-marquee-track span { color: var(--bone); }
+[data-silk="night"] .jj-col p, [data-silk="night"] .jj-hero-phone { text-shadow: 0 0 2px #0a0e1c, 0 0 6px #0a0e1c, 0 0 12px #0a0e1c; }
+[data-silk="night"] .jj-signature { filter: brightness(0) invert(.93); }
+[data-silk="night"] .jj-social a, [data-silk="night"] .jj-cv { color: var(--bone); box-shadow: inset 0 0 0 1.5px #f4efe666; }
+[data-silk="night"] .jj-social a:hover, [data-silk="night"] .jj-social a:focus-visible, [data-silk="night"] .jj-cv:hover, [data-silk="night"] .jj-cv:focus-visible { background: var(--bone); color: var(--ink-deep); box-shadow: none; }
 .jj-hero-scale { position: absolute; inset: 0; transform: scale(calc(1 - var(--w, 0) * .18)); transform-origin: 50% 100%; }
 .jj-portrait { position: absolute; z-index: 30; bottom: -6%; left: 50%; height: 98%; width: auto; max-width: none; transform-origin: 50% 70%;
   /* --px/--py/--pry/--prx come from interaction/pointer.js: a slow drift and turn toward the mouse. */
