@@ -8,6 +8,10 @@
 //           folds its wings up, then basks: opening and closing them slowly,
 //           uncurling its proboscis to sip now and then.
 //   startle move close or fast and it lifts off in a flurry.
+//   poke    perched, it bursts up in a flurry; in the air it does a barrel
+//           roll. Either way it sheds a glitter of blue scales.
+//   carry   hold it and it beats its wings hard to get away, and flies off
+//           the moment you let go.
 //   sleep   after a long rest the wings stay shut and the antennae droop.
 import { THREE, TAU, clamp, damp, angDiff, smooth, lerp, mulberry, Loft, blobGeometry, skinMaterial, disposeTree } from "./engine.js"
 
@@ -236,11 +240,41 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
     x: -S0, y: stage.H * 0.3, z: S0 * 0.7, vx: 0, vy: 0, vz: 0, th: 0, roll: 0,
     mode: reduced ? "perch" : "fly", t: 0, beat: 0, glide: 0, flapsLeft: 6, orbit: rand() * TAU,
     perchT: 0, landX: 0, landY: 0, open: 0, openTo: 0, openT: 0, lean: rand() < 0.5 ? 1 : -1, sip: 0, sipT: 0, sleep: 0, ix: 0, iy: 0, wander: rand() * 100, flap: 0, startle: 0,
+    held: null, spin: 0,
   }
   if (reduced) { sp.x = stage.W - S0 * 0.8; sp.y = stage.H - S0 * 0.6; sp.z = 0; sp.th = -2.3 }
 
   const v3 = new THREE.Vector3()
   const page = { x: 0, y: 0 }
+
+  // glitter: loose scales that catch the light and drift down
+  const glints = []
+  function shed(n) {
+    const S = stage.S
+    for (let i = 0; i < n; i++) {
+      const a = rand() * TAU, v = S * (0.15 + rand() * 0.6)
+      glints.push({ x: sp.x + Math.cos(a) * S * 0.08, y: sp.y + Math.sin(a) * S * 0.08, vx: Math.cos(a) * v, vy: Math.sin(a) * v - S * 0.15, life: 0, max: 0.8 + rand() * 0.8, r: 0.8 + rand() * 2, k: rand() })
+    }
+  }
+  function drawGlints(dt) {
+    if (!glints.length) return
+    const ctx = stage.fxA, S = stage.S
+    ctx.save()
+    ctx.globalCompositeOperation = "lighter"
+    for (let i = glints.length - 1; i >= 0; i--) {
+      const g = glints[i]
+      g.life += dt
+      if (g.life > g.max) { glints.splice(i, 1); continue }
+      g.vx -= g.vx * damp(2.4, dt)
+      g.vy += (S * 0.3 - g.vy) * damp(2.4, dt)
+      g.x += g.vx * dt; g.y += g.vy * dt
+      ctx.globalAlpha = (1 - g.life / g.max) * (0.55 + 0.45 * Math.sin(g.life * 26 + g.k * 9))
+      ctx.fillStyle = g.k < 0.7 ? "#6fa8ff" : "#eaf3ff"
+      ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, TAU); ctx.fill()
+    }
+    ctx.restore()
+    stage.dirtyA = true
+  }
 
   function think(dt) {
     const S = stage.S, p = stage.ptr
@@ -248,8 +282,19 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
     const moved = p.has && stage.time - p.lastMove < 0.25
     const still = stage.time - p.lastMove
     sp.startle = Math.max(0, sp.startle - dt)
+    sp.spin = Math.max(0, sp.spin - dt / 0.7)
 
-    if (sp.mode === "perch" || sp.mode === "sleep") {
+    if (sp.held) {
+      // held: it beats hard against your fingers
+      const h = sp.held, k = damp(12, dt)
+      sp.x += (stage.grab.x + h.ox - sp.x) * k
+      sp.y += (stage.grab.y + h.oy - sp.y) * k
+      sp.vz += ((S * 0.3 - sp.z) * 3.2 - sp.vz) * damp(4, dt)
+      sp.z += sp.vz * dt
+      sp.startle = 0.3; sp.glide = 0
+      sp.roll += (Math.sin(sp.t * 7) * 0.25 - sp.roll) * damp(4, dt)
+      if (rand() < dt * 6) shed(1)
+    } else if (sp.mode === "perch" || sp.mode === "sleep") {
       sp.perchT += dt
       const near = p.has ? Math.hypot(p.x - sp.x, p.y - sp.y) : 1e9
       const disturbed = !reduced && moved && (Math.hypot(p.x - sp.ix, p.y - sp.iy) > S * 0.35 || (near < S * 0.5 && p.speed > 150))
@@ -291,7 +336,7 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
         sp.roll += (clamp(err * 0.8, -0.6, 0.6) - sp.roll) * damp(4, dt)
       }
     }
-    const flying = sp.mode === "fly" || sp.mode === "land"
+    const flying = sp.mode === "fly" || sp.mode === "land" || sp.mode === "held"
     // folded, it leans its wings over to bask side-on (and to show off the underside)
     if (!flying) sp.roll += (sp.lean * 0.7 * (1 - smooth(0.05, 0.4, sp.open)) - sp.roll) * damp(2.5, dt)
 
@@ -319,7 +364,7 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
 
   function pose() {
     const S = stage.S
-    const flying = sp.mode === "fly" || sp.mode === "land"
+    const flying = sp.mode === "fly" || sp.mode === "land" || sp.mode === "held"
     const beat = sp.glide > 0 || !flying ? 0 : Math.sin(sp.beat * TAU)
     // wing angle: wide strokes in flight, flat in a glide, folded up when perched
     let fore, hind
@@ -333,7 +378,8 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
     }
     sp.flap += (fore - sp.flap) * 0.6
     body.position.set(sp.x, -sp.y, sp.z + (flying ? -beat * S * 0.03 : 0))
-    body.rotation.set(sp.roll, flying ? -0.12 - beat * 0.08 : 0.05, -sp.th)
+    const roll = sp.roll + (sp.spin > 0 ? TAU * smooth(0, 1, 1 - sp.spin) : 0) // a barrel roll when poked in the air
+    body.rotation.set(roll, flying ? -0.12 - beat * 0.08 : 0.05, -sp.th)
     rig.scale.setScalar(S)
     for (const w of wings) {
       w.hinge.rotation.x = w.side * (w.hind ? hind : sp.flap)
@@ -399,6 +445,23 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
       root.updateMatrixWorld(true)
       stage.toPage(v3.set(0.1, 0, 0.12).applyMatrix4(rig.matrixWorld), page)
       stage.drawZ(page.x, page.y, sp.sleep, stage.time)
+      drawGlints(dt)
+    },
+    poke() {
+      const S = stage.S
+      shed(26)
+      if (sp.mode === "perch" || sp.mode === "sleep") { sp.mode = "fly"; sp.flapsLeft = 10; sp.glide = 0; sp.vz = S * 1.6; sp.startle = 1 }
+      else { sp.spin = 1; sp.startle = 1; sp.glide = 0; sp.vz += S * 0.8 }
+    },
+    lift(x, y) {
+      sp.held = { ox: sp.x - x, oy: sp.y - y }
+      sp.mode = "held"
+    },
+    drop() {
+      if (!sp.held) return
+      sp.held = null
+      sp.mode = "fly"; sp.flapsLeft = 10; sp.glide = 0; sp.startle = 1; sp.vz = stage.S * 1.4
+      shed(10)
     },
     box() {
       const r = stage.S * 0.9 + sp.z * 0.7

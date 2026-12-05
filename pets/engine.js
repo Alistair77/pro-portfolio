@@ -1,4 +1,4 @@
-// Shared stage for the page pets (chameleon, snake, octopus, butterfly).
+// Shared stage for the page pets (chameleon, snake, tortoise, eagle, butterfly).
 //
 // One fixed overlay holds three layers: a 2D canvas under the pet (ink), a
 // WebGL canvas for the pet itself, rendered only inside a scissor box around
@@ -465,6 +465,99 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
     return css(getComputedStyle(document.body).backgroundColor)
   }
 
+  // ---------------- poke and drag ----------------
+  // A press on the pet itself belongs to the pet: a click pokes it (pet.poke),
+  // a drag or a long press carries it (pet.lift, then stage.grab follows the
+  // pointer, then pet.drop). Presses anywhere else reach the page as usual.
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), meshes = [], hits = []
+  const RING = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]
+  stage.hit = (x, y, slop = 0) => {
+    const b = stage.pet?.box()
+    if (!b || x < b.x0 - slop || x > b.x1 + slop || y < b.y0 - slop || y > b.y1 + slop) return false
+    meshes.length = 0
+    scene.traverseVisible((o) => {
+      if (!o.isMesh || o === catcher || o === blob) return
+      o.geometry.computeBoundingSphere() // pet meshes are rebuilt every frame
+      meshes.push(o)
+    })
+    for (let k = 0; k < (slop ? RING.length : 1); k++) {
+      ndc.set(((x + RING[k][0] * slop) / stage.W) * 2 - 1, 1 - ((y + RING[k][1] * slop) / stage.H) * 2)
+      ray.setFromCamera(ndc, camera)
+      hits.length = 0
+      if (ray.intersectObjects(meshes, false, hits).length) return true
+    }
+    return false
+  }
+  const grab = (stage.grab = { on: false, drag: false, id: -1, x0: 0, y0: 0, t0: 0, x: 0, y: 0 })
+  let swallowClick = 0, hoverAt = 0, hover = ""
+  const fine = matchMedia("(hover: hover)").matches
+  const setHover = (h) => {
+    if (h === hover) return
+    hover = h
+    const html = document.documentElement
+    html.style.cursor = h
+    // the site's cursor label (interaction/pointer.js) reads the nearest [data-cursor]
+    if (h === "grab") html.dataset.cursor = "Poke · drag"
+    else delete html.dataset.cursor
+  }
+  const lift = () => {
+    grab.drag = true
+    setHover("grabbing")
+    stage.pet?.lift?.(grab.x0, grab.y0)
+  }
+  const down = (e) => {
+    if (grab.on || e.button > 0 || stage.reduced) return
+    if (!stage.hit(e.clientX, e.clientY, e.pointerType === "touch" ? 16 : 5)) return
+    e.preventDefault()
+    e.stopPropagation()
+    Object.assign(grab, { on: true, drag: false, id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: stage.time })
+    onMove(e.clientX, e.clientY)
+  }
+  const drag = (e) => {
+    if (!grab.on || e.pointerId !== grab.id) return
+    if (e.pointerType === "mouse" && !e.buttons) return release(e) // let go outside the window
+    grab.x = e.clientX; grab.y = e.clientY
+    if (!grab.drag && Math.hypot(grab.x - grab.x0, grab.y - grab.y0) > 6) lift()
+  }
+  const release = (e) => {
+    if (!grab.on || (e.pointerId !== undefined && e.pointerId !== grab.id)) return
+    grab.on = false
+    swallowClick = performance.now() + 600
+    if (grab.drag) { grab.drag = false; stage.pet?.drop?.() } else if (e.type === "pointerup") stage.pet?.poke?.(grab.x0, grab.y0)
+    setHover("")
+    hoverAt = 0
+  }
+  const block = (e) => { if (grab.on && e.cancelable) e.preventDefault() }
+  const touch = (e) => {
+    const t = e.touches[0] // some browsers send touchstart before pointerdown
+    if (e.cancelable && (grab.on || (t && !stage.reduced && stage.hit(t.clientX, t.clientY, 16)))) e.preventDefault()
+  }
+  const click = (e) => {
+    if (performance.now() > swallowClick) return
+    swallowClick = 0
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  const cancel = () => release({ type: "cancel" })
+  addEventListener("pointerdown", down, { capture: true })
+  addEventListener("pointermove", drag, { passive: true })
+  addEventListener("pointerup", release)
+  addEventListener("pointercancel", release)
+  addEventListener("blur", cancel)
+  addEventListener("click", click, { capture: true })
+  // touch: a press on the pet must not scroll the page or open a menu
+  addEventListener("touchstart", touch, { passive: false })
+  for (const t of ["selectstart", "dragstart", "contextmenu"]) addEventListener(t, block, { capture: true })
+
+  // Called once a frame: long press lifts, and the cursor turns to a hand over the pet.
+  const pointerFrame = () => {
+    if (grab.on && !grab.drag && stage.time - grab.t0 > 0.35) lift()
+    if (!fine || grab.on || stage.time < hoverAt) return
+    hoverAt = stage.time + 0.08
+    const p = stage.ptr
+    setHover(p.has && !stage.reduced && stage.hit(p.x, p.y) ? "grab" : "")
+  }
+
   // z z z over a sleeping pet
   stage.drawZ = (x, y, amount, t) => {
     if (amount < 0.4) return
@@ -496,6 +589,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
     }
     const pet = stage.pet
     if (!pet) return
+    pointerFrame()
     pet.update(dt)
     const b = pet.box()
     let x0 = clamp(Math.floor(b.x0), 0, stage.W), x1 = clamp(Math.ceil(b.x1), 0, stage.W)
@@ -522,6 +616,8 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
   // Swap the pet: the old one's meshes and materials are disposed.
   stage.use = (factory) => {
     if (stage.pet) { stage.pet.dispose(); stage.pet = null }
+    grab.on = grab.drag = false
+    setHover("")
     wipe()
     if (factory) stage.pet = factory(stage)
     vis() // no pet, no frame loop
@@ -534,6 +630,14 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
     removeEventListener("pointerdown", pm)
     removeEventListener("touchstart", tm)
     removeEventListener("touchmove", tm)
+    removeEventListener("pointerdown", down, { capture: true })
+    removeEventListener("pointermove", drag)
+    removeEventListener("pointerup", release)
+    removeEventListener("pointercancel", release)
+    removeEventListener("blur", cancel)
+    removeEventListener("click", click, { capture: true })
+    removeEventListener("touchstart", touch)
+    for (const t of ["selectstart", "dragstart", "contextmenu"]) removeEventListener(t, block, { capture: true })
     removeEventListener("resize", resize)
     env.dispose()
     pmrem.dispose()
@@ -557,7 +661,8 @@ export function disposeTree(root) {
 
 // ---------------------------------------------------------------------------
 // The fly: buzzes in now and then, hangs around near the pet, lands for a
-// second or two, flees a fast pointer, and gets eaten.
+// second or two, flees a fast swipe, and gets eaten. Point at it and it
+// settles where it is, and the pet comes for it.
 // ---------------------------------------------------------------------------
 
 const sprite = (w, h, paint) => {
@@ -601,14 +706,15 @@ const makeFlySprites = () => ({
 
 export function createFly(stage, rand) {
   flySprites ??= makeFlySprites()
-  const f = { on: false, state: "off", x: 0, y: 0, vx: 0, vy: 0, t: 0, life: 0, next: 9 + rand() * 7, ax: 0, ay: 0, seed: 0, held: false, angle: 0, land: 0 }
+  // wanted > 0: the pointer is (or just was) on the fly, and pets go for it at once
+  const f = { on: false, state: "off", x: 0, y: 0, vx: 0, vy: 0, t: 0, life: 0, next: 6 + rand() * 6, ax: 0, ay: 0, seed: 0, held: false, angle: 0, land: 0, wanted: 0 }
   const pickAnchor = (hx, hy) => {
     const S = stage.S, a = rand() * TAU, r = S * (0.75 + rand() * 0.7)
     f.ax = clamp(hx + Math.cos(a) * r, 40, stage.W - 40)
     f.ay = clamp(hy + Math.sin(a) * r, 90, stage.H - 40)
   }
   f.catchable = () => f.on && !f.held && (f.state === "land" || Math.hypot(f.vx, f.vy) < 80)
-  f.eaten = () => { f.on = false; f.held = false; f.state = "off"; f.next = 13 + rand() * 12 }
+  f.eaten = () => { f.on = false; f.held = false; f.state = "off"; f.wanted = 0; f.next = 9 + rand() * 8 }
   f.update = (dt, hx, hy, allowed) => {
     const S = stage.S, p = stage.ptr
     if (!f.on) {
@@ -626,8 +732,15 @@ export function createFly(stage, rand) {
     }
     if (f.held) return
     f.t += dt
-    // a fast pointer close by scares it off
-    if (p.has && p.speed > 380 && Math.hypot(p.x - f.x, p.y - f.y) < S * 0.45 && f.state !== "leave") {
+    // pointed at, it settles on the spot (an easy catch) and stays while you point
+    const pd = p.has ? Math.hypot(p.x - f.x, p.y - f.y) : 1e9
+    if (pd < Math.max(26, S * 0.16) && !stage.grab.on && f.state !== "leave") {
+      if (f.wanted <= 0 && f.state !== "land") { f.state = "approach"; f.ax = f.x; f.ay = f.y }
+      f.wanted = 2.5
+      f.life = Math.max(f.life, f.t + 5)
+    } else f.wanted = Math.max(0, f.wanted - dt)
+    // a fast swipe close by scares it off
+    if (p.has && p.speed > 700 && pd < S * 0.3 && f.wanted <= 0 && !stage.grab.on && f.state !== "leave") {
       f.state = "buzz"
       f.vx += (f.x - p.x) * 4
       f.vy += (f.y - p.y) * 4
@@ -636,7 +749,7 @@ export function createFly(stage, rand) {
     if (f.t > f.life && f.state !== "leave") f.state = "leave"
     if (f.state === "land") {
       f.vx = f.vy = 0
-      f.land -= dt
+      if (f.wanted <= 0) f.land -= dt
       if (f.land <= 0) { f.state = "buzz"; f.vy = -120; pickAnchor(hx, hy) }
       return
     }
@@ -657,7 +770,7 @@ export function createFly(stage, rand) {
     f.y += f.vy * dt
     if (f.state === "buzz" && rand() < dt * 0.45 && f.t > 1.5) f.state = "approach"
     if (f.state === "approach" && Math.hypot(f.ax - f.x, f.ay - f.y) < 7) { f.state = "land"; f.land = 1.6 + rand() * 2.2; f.angle = Math.atan2(f.vy, f.vx) }
-    if (f.state === "leave" && (f.x < -80 || f.x > stage.W + 80 || f.y < -80)) { f.on = false; f.state = "off"; f.next = 12 + rand() * 10 }
+    if (f.state === "leave" && (f.x < -80 || f.x > stage.W + 80 || f.y < -80)) { f.on = false; f.state = "off"; f.next = 9 + rand() * 8 }
   }
   f.draw = (time) => {
     if (!f.on) return

@@ -9,8 +9,14 @@
 //           the skin from head to tail. Bands deepen when it is excited.
 //   eyes    two turrets move on their own: one follows you, the other looks
 //           around in quick saccades. Both lock forward when it hunts.
-//   hunt    leave the pointer alone while a fly is about and it creeps into
-//           range, locks both eyes on the fly and fires its tongue.
+//   hunt    leave the pointer alone while a fly is about, or point at the
+//           fly, and it creeps into range, locks both eyes on the fly and
+//           fires its tongue.
+//   poke    it jumps, puffs itself up and flushes a bright display colour
+//           (a different one each time), then fades back to camouflage.
+//   carry   drag it and it dangles from your hand, legs paddling and tail
+//           curled tight; bring it near a fly and it twists round and
+//           tongues it.
 //   sleep   after a while it settles, curls its tail tight, shuts its eyes and
 //           turns pale, the way chameleons do at night. A move wakes it.
 import { THREE, TAU, clamp, damp, angDiff, smooth, lerp, mulberry, solveLimb, camo, Loft, blobGeometry, skinMaterial, disposeTree, createFly } from "./engine.js"
@@ -183,6 +189,7 @@ export default function chameleon(stage) {
     mode: reduced ? "idle" : "enter", t: 0, idleT: 0, sleep: 0, mood: 0, blink: 0, nextBlink: 2.5,
     gait: 0, bend: 0, turn: 0, sway: 0, swing: 0, curl: 1, rock: 0, rockT: 0, zc: 0.14,
     headYaw: 0, headPitch: 0, gulp: 0, lock: 0, ix: 0, iy: 0, sampleT: 0,
+    held: null, pitch: 0, puff: 0, showT: 0, showK: 0,
   }
   if (reduced) { sp.x = stage.W - stage.S * 0.9; sp.y = stage.H - stage.S * 0.55; sp.th = -2.4 }
   const enter = { x: stage.W * 0.22, y: stage.H * 0.72 }
@@ -199,8 +206,9 @@ export default function chameleon(stage) {
   }
   for (let i = 0; i < 4; i++) { homeOf(i, 0); legs[i].fx = homes[i * 2]; legs[i].fy = homes[i * 2 + 1] }
 
-  const setColour = (rgb) => {
-    const c = camo(rgb)
+  // display colours a poke flushes, in turn: panther red, turquoise, sunflower, royal blue
+  const SHOW = [[0.93, 0.3, 0.15], [0.08, 0.74, 0.68], [0.98, 0.76, 0.12], [0.2, 0.4, 0.96]]
+  const setColour = (c) => {
     const key = c.map((v) => Math.round(v * 40)).join()
     if (key === colourKey) return
     colourKey = key
@@ -217,15 +225,31 @@ export default function chameleon(stage) {
   const page = { x: 0, y: 0 }
   const mouth = { x: 0, y: 0 }
 
+  const shoot = (x, y) => { tongue.phase = 1; tongue.t = 0; tongue.tx = x; tongue.ty = y }
+
   function think(dt) {
-    const S = stage.S, p = stage.ptr
+    const S = stage.S, p = stage.ptr, h = sp.held
     sp.t += dt
     const moved = p.has && stage.time - p.lastMove < 0.25
     const still = stage.time - p.lastMove
+    const want = fly.on && fly.wanted > 0 // you are pointing at it
     let tx = p.has ? p.x : sp.x, ty = p.has ? p.y : sp.y
     let stop = S * 0.05
 
-    if (sp.mode === "enter") {
+    if (h) {
+      // carried: it hangs from your hand, and twists round to tongue a fly in reach
+      const ox = sp.x, oy = sp.y, k = damp(16, dt)
+      sp.x += (stage.grab.x + h.ox - sp.x) * k
+      sp.y += (stage.grab.y + h.oy - sp.y) * k
+      sp.vx = (sp.x - ox) / Math.max(dt, 1e-3)
+      sp.vy = (sp.y - oy) / Math.max(dt, 1e-3)
+      tx = sp.x; ty = sp.y
+      if (fly.on && !fly.held && Math.hypot(fly.x - sp.x, fly.y - sp.y) < S * 1.5) {
+        const err = angDiff(sp.th, Math.atan2(fly.y - sp.y, fly.x - sp.x))
+        sp.th += clamp(err, -3 * dt, 3 * dt)
+        if (Math.abs(err) < 0.45 && tongue.phase === 0 && sp.gulp <= 0 && Math.hypot(fly.x - mouth.x, fly.y - mouth.y) < S * 0.95) shoot(fly.x, fly.y)
+      }
+    } else if (sp.mode === "enter") {
       tx = enter.x; ty = enter.y
       if (Math.hypot(tx - sp.x, ty - sp.y) < S * 0.12 || sp.t > 7) { sp.mode = "idle"; sp.idleT = 0 }
     } else if (reduced) {
@@ -234,9 +258,9 @@ export default function chameleon(stage) {
       if (moved && Math.hypot(p.x - sp.ix, p.y - sp.iy) > 6) {
         sp.mode = "walk"; sp.idleT = 0; sp.vz += S * 0.55; sp.mood = 1; sp.blink = 0
       }
-    } else if (fly.catchable() && still > 1.4 && tongue.phase === 0 && sp.gulp <= 0) {
+    } else if ((want || (fly.catchable() && still > 1.4)) && tongue.phase === 0 && sp.gulp <= 0) {
       sp.mode = "hunt"
-    } else if (sp.mode === "hunt" && (!fly.on || moved)) {
+    } else if (sp.mode === "hunt" && (!fly.on || (moved && !want))) {
       sp.mode = "walk"; sp.lock = 0
     }
 
@@ -252,9 +276,7 @@ export default function chameleon(stage) {
         const err = angDiff(sp.th, Math.atan2(fly.y - sp.y, fly.x - sp.x))
         sp.th += clamp(err, -1.6 * dt, 1.6 * dt)
         sp.lock += dt
-        if (Math.abs(err) < 0.2 && sp.lock > 0.6 && tongue.phase === 0 && fly.catchable()) {
-          tongue.phase = 1; tongue.t = 0; tongue.tx = fly.x; tongue.ty = fly.y
-        }
+        if (Math.abs(err) < 0.2 && sp.lock > (want ? 0.25 : 0.6) && tongue.phase === 0 && fly.catchable()) shoot(fly.x, fly.y)
       }
     }
 
@@ -264,7 +286,9 @@ export default function chameleon(stage) {
     const walking = sp.mode === "walk" || sp.mode === "enter" || (sp.mode === "hunt" && sp.lock === 0)
     let speed = Math.hypot(sp.vx, sp.vy)
     const th0 = sp.th
-    if (walking && dist > stop) {
+    if (h) {
+      // velocity comes from the hand
+    } else if (walking && dist > stop) {
       const head = Math.atan2(dy, dx), err = angDiff(sp.th, head)
       let want = Math.min(S * 0.85, (dist - stop) * 2.2)
       want *= clamp(Math.cos(err) * 1.25, 0.12, 1) // big turns mostly on the spot
@@ -277,9 +301,11 @@ export default function chameleon(stage) {
       sp.vy += (0 - sp.vy) * damp(7, dt)
       if (sp.mode === "walk" && !moved && dist <= stop + S * 0.03) { sp.mode = "idle"; sp.idleT = 0; sp.ix = p.x; sp.iy = p.y }
     }
-    sp.x += sp.vx * dt
-    sp.y += sp.vy * dt
-    speed = Math.hypot(sp.vx, sp.vy)
+    if (!h) {
+      sp.x += sp.vx * dt
+      sp.y += sp.vy * dt
+    }
+    speed = h ? 0 : Math.hypot(sp.vx, sp.vy)
     sp.gait += (speed * dt) / (S * 0.34)
     sp.turn += (angDiff(th0, sp.th) / Math.max(dt, 1e-3) - sp.turn) * damp(6, dt)
 
@@ -300,26 +326,40 @@ export default function chameleon(stage) {
     const sleeping = sp.mode === "sleep"
     sp.sleep += ((sleeping ? 1 : 0) - sp.sleep) * damp(sleeping ? 0.9 : 6, dt)
     sp.zc = 0.14 - 0.035 * sp.sleep + 0.006 * walkAmt
-    const curlTo = sleeping ? 1.28 : sp.mode === "hunt" ? 0.55 : lerp(1.0, 0.2, walkAmt)
+    const curlTo = sleeping ? 1.28 : h ? 1.35 : sp.mode === "hunt" ? 0.55 : lerp(1.0, 0.2, walkAmt)
     sp.curl += (curlTo - sp.curl) * damp(1.6, dt)
     sp.bend += (clamp(sp.turn * 0.22, -0.7, 0.7) - sp.bend) * damp(5, dt)
     sp.sway += (0.16 * walkAmt - sp.sway) * damp(4, dt)
     sp.swing += (0.7 * walkAmt - sp.swing) * damp(3, dt)
-    sp.mood = Math.max(sp.mode === "hunt" ? 0.55 : 0, sp.mood - dt * 0.45)
-    const lat = -Math.sin(sp.th) * sp.vx + Math.cos(sp.th) * sp.vy
-    sp.roll += (clamp(-lat / (S * 12), -0.08, 0.08) - sp.roll) * damp(5, dt)
+    sp.mood = Math.max(h ? 0.8 : sp.mode === "hunt" ? 0.55 : 0, sp.mood - dt * 0.45)
+    sp.puff = Math.max(0, sp.puff - dt * 0.55)
+    // carried, it swings under your hand like a pendulum
+    const lat = -Math.sin(sp.th) * sp.vx + Math.cos(sp.th) * sp.vy, lon = Math.cos(sp.th) * sp.vx + Math.sin(sp.th) * sp.vy
+    sp.roll += ((h ? clamp(-lat / (S * 5), -0.45, 0.45) : clamp(-lat / (S * 12), -0.08, 0.08)) - sp.roll) * damp(h ? 4 : 5, dt)
+    sp.pitch += ((h ? clamp(lon / (S * 6), -0.35, 0.35) : 0) - sp.pitch) * damp(4, dt)
 
     // blinks: a turret shuts and opens again
     sp.nextBlink -= dt
     if (sp.nextBlink <= 0 && !sleeping) { sp.blink = 0.22; sp.nextBlink = 3 + rand() * 5 }
     sp.blink = Math.max(0, sp.blink - dt)
-    sp.vz += (-sp.z * 160 - sp.vz * 12) * dt
+    sp.vz += (((h ? S * 0.32 : 0) - sp.z) * 160 - sp.vz * 12) * dt
     sp.z += sp.vz * dt
     sp.gulp = Math.max(0, sp.gulp - dt)
   }
 
   function stepLegs(dt) {
     const S = stage.S, speed = Math.hypot(sp.vx, sp.vy)
+    if (sp.held) {
+      // feet hang toward the page (the IK clamps them at full stretch) and paddle
+      for (let i = 0; i < 4; i++) {
+        homeOf(i, 0)
+        const g = legs[i]
+        g.fx = homes[i * 2] + Math.cos(sp.t * 9 + i * 1.7) * S * 0.06
+        g.fy = homes[i * 2 + 1] + Math.sin(sp.t * 9 + i * 1.7) * S * 0.04
+        g.fz = 0; g.stepping = false
+      }
+      return
+    }
     const walking = speed > S * 0.04
     let stepping = 0
     const errs = [0, 0, 0, 0]
@@ -359,7 +399,7 @@ export default function chameleon(stage) {
   function pose(dt) {
     const S = stage.S
     body.position.set(sp.x, -sp.y, sp.z)
-    body.rotation.set(sp.roll, 0, -sp.th)
+    body.rotation.set(sp.roll, sp.pitch, -sp.th)
     rig.scale.setScalar(S)
     rig.position.set(sp.rock * S, 0, 0)
     root.updateMatrixWorld(true)
@@ -369,7 +409,7 @@ export default function chameleon(stage) {
     const C = trunk.C
     let px = 0.168, py = 0, a = 0
     const ds = 0.425 / (NB - 1)
-    const br = 1 + 0.035 * Math.sin(sp.t * (sp.sleep > 0.5 ? 1.3 : 2.2))
+    const br = 1 + 0.035 * Math.sin(sp.t * (sp.sleep > 0.5 ? 1.3 : 2.2)) + 0.2 * smooth(0, 0.35, sp.puff)
     for (let k = 0; k < NB; k++) {
       const u = k / (NB - 1)
       a = sp.bend * u * 0.7 + sp.sway * Math.sin(sp.gait * TAU - u * 2) * u
@@ -398,7 +438,8 @@ export default function chameleon(stage) {
     // head: turns toward what it is looking at, nods when it swallows
     const p = stage.ptr
     let lx = null, ly = null
-    if (sp.mode === "hunt" && fly.on) { lx = fly.x; ly = fly.y } else if (p.has && sp.mode !== "sleep") { lx = p.x; ly = p.y }
+    const onFly = fly.on && (sp.mode === "hunt" || (sp.held && Math.hypot(fly.x - sp.x, fly.y - sp.y) < S * 1.5))
+    if (onFly) { lx = fly.x; ly = fly.y } else if (p.has && sp.mode !== "sleep") { lx = p.x; ly = p.y }
     let yaw = 0, pitch = sp.mode === "sleep" ? -0.18 : 0.05
     if (lx !== null) yaw = -clamp(angDiff(sp.th, Math.atan2(ly - sp.y, lx - sp.x)), -0.5, 0.5)
     pitch -= Math.sin(clamp(sp.gulp / 0.7, 0, 1) * Math.PI * 3) * 0.08
@@ -410,14 +451,14 @@ export default function chameleon(stage) {
     root.updateMatrixWorld(true)
 
     // eyes: one on what matters, the other looking about; both on the fly when hunting
-    const target = lx !== null ? v4.set(lx, -ly, sp.mode === "hunt" ? S * 0.02 : 0) : null
+    const target = lx !== null ? v4.set(lx, -ly, onFly ? S * 0.02 : 0) : null
     let primary = 0
     if (target) { v3.copy(target); headGroup.worldToLocal(v3); primary = v3.y >= 0 ? 0 : 1 }
     const tgt = target ? target.clone() : null
     const closed = Math.max(sp.sleep, sp.blink > 0 ? Math.sin((sp.blink / 0.22) * Math.PI) : 0)
     for (let e = 0; e < 2; e++) {
       const eye = eyes[e]
-      if (tgt && (e === primary || sp.mode === "hunt")) {
+      if (tgt && (e === primary || onFly)) {
         v3.copy(tgt); headGroup.worldToLocal(v3); v3.sub(eye.g.position).normalize()
       } else {
         eye.next -= dt
@@ -431,7 +472,7 @@ export default function chameleon(stage) {
       const ang = v3.angleTo(eye.rest)
       if (ang > 1.5) v3.lerp(eye.rest, 1 - 1.5 / ang).normalize()
       qT.setFromUnitVectors(X1, v3)
-      eye.g.quaternion.slerp(qT, damp(sp.mode === "hunt" || e === primary ? 14 : 24, dt))
+      eye.g.quaternion.slerp(qT, damp(onFly || e === primary ? 14 : 24, dt))
       const o = 1 - closed
       eye.iris.scale.setScalar(Math.max(0.01, o))
       eye.pupil.scale.setScalar(Math.max(0.01, o))
@@ -496,6 +537,7 @@ export default function chameleon(stage) {
     if (tongue.phase === 0) return
     tongue.t += dt
     if (tongue.phase === 1) {
+      if (fly.on && !fly.held) { tongue.tx = fly.x; tongue.ty = fly.y } // the tip follows a fly that moves
       tongue.ext = 1 - (1 - Math.min(1, tongue.t / 0.085)) ** 3
       if (tongue.t >= 0.085) {
         tongue.phase = 2; tongue.t = 0
@@ -509,7 +551,8 @@ export default function chameleon(stage) {
       if (tongue.t >= 0.24) {
         tongue.phase = 0
         if (fly.held) { fly.eaten(); sp.gulp = 0.7; sp.mood = 0.9 }
-        sp.mode = "idle"; sp.idleT = 0; sp.lock = 0
+        if (!sp.held) { sp.mode = "idle"; sp.idleT = 0 }
+        sp.lock = 0
       }
     }
     const tipX = lerp(mouth.x, tongue.tx, tongue.ext), tipY = lerp(mouth.y, tongue.ty, tongue.ext)
@@ -560,11 +603,12 @@ export default function chameleon(stage) {
       pose(dt)
       // colour: sample under the belly a few times a second
       sp.sampleT -= dt
+      sp.showT = Math.max(0, sp.showT - dt)
       if (sp.sampleT <= 0) {
         sp.sampleT = 0.15
         if (sp.y < stage.H && sp.y > 0) {
           const rgb = stage.sample(sp.x, sp.y)
-          setColour(rgb)
+          if (sp.showT <= 0) setColour(camo(rgb))
           stage.setBounce(rgb)
         }
       }
@@ -588,6 +632,27 @@ export default function chameleon(stage) {
       disposeTree(root)
       irisGeo.dispose()
       pupilGeo.dispose()
+    },
+    // poked: a startled jump, puffed up, flushing a bright display colour
+    poke() {
+      sp.vz += stage.S * 1.1
+      sp.puff = 1
+      sp.mood = 1
+      sp.rockT = 1.2
+      sp.showT = 2.6
+      setColour(SHOW[sp.showK++ % SHOW.length])
+      if (sp.mode === "sleep") { sp.mode = "idle"; sp.blink = 0 }
+      sp.idleT = 0
+    },
+    lift(x, y) {
+      sp.held = { ox: sp.x - x, oy: sp.y - y }
+      sp.mode = "held"; sp.lock = 0
+    },
+    drop() {
+      if (!sp.held) return
+      sp.held = null
+      sp.mode = "idle"; sp.idleT = 0
+      for (let i = 0; i < 4; i++) { homeOf(i, 0); legs[i].fx = homes[i * 2]; legs[i].fy = homes[i * 2 + 1]; legs[i].stepping = false }
     },
     debug: sp,
     fly,
