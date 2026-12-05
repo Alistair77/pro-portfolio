@@ -763,7 +763,7 @@ export default function eagle(stage) {
     qa.setFromEuler(eu)
     for (const L of legs) {
       const s = L.side, hip = [0.03, s * 0.032, -0.03]
-      let fx = lerp(-0.12, 0.2, sp.strike), fy = s * lerp(0.03, 0.045, sp.strike), fz = lerp(-0.05, -0.12, sp.strike)
+      let fx = lerp(-0.1, 0.2, sp.strike), fy = s * lerp(0.012, 0.045, sp.strike), fz = lerp(-0.04, -0.12, sp.strike)
       fx = lerp(fx, 0.02, sp.dangle); fy = lerp(fy, s * 0.05, sp.dangle); fz = lerp(fz, -0.17, sp.dangle)
       if (sp.stand > 0.001) {
         // standing: a spot on the page under the shoulder
