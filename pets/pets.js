@@ -1,7 +1,7 @@
 // Hero pet picker. three.js and the chosen pet load only when a pet is on,
 // and only once the opening loader is gone. The choice is remembered.
 const picker = document.querySelector(".pet-picker")
-const PETS = ["chameleon", "snake", "octopus", "butterfly", "none"]
+const PETS = ["chameleon", "snake", "tortoise", "eagle", "butterfly", "none"]
 const read = () => { try { return localStorage.getItem("pet") } catch { return null } }
 let want = PETS.includes(read()) ? read() : "chameleon"
 let stage = null
