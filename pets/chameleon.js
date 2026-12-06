@@ -14,6 +14,11 @@
 //           fires its tongue.
 //   poke    it jumps, puffs itself up and flushes a bright display colour
 //           (a different one each time), then fades back to camouflage.
+//           Its tail whips out straight, then rolls up tight from the tip
+//           like a watch spring, holds, and slowly lets go.
+//   tail    prehensile, a fifth limb: it hangs in a loose coil at rest,
+//           swings and half uncurls in the walk, and now and then, idling,
+//           the chameleon stretches it out and rolls it back up from the tip.
 //   carry   drag it and it dangles from your hand, legs paddling and tail
 //           curled tight; bring it near a fly and it twists round and
 //           tongues it.
@@ -24,6 +29,7 @@ import { THREE, TAU, clamp, damp, angDiff, smooth, lerp, mulberry, solveLimb, ca
 const NB = 26 // body rings, neck to pelvis
 const NT = 52 // tail rings
 const SLEEP_AFTER = 9
+const COIL = 2.9, STRETCH = 3.4 // seconds: the tail rolled up after a touch, and an idle stretch
 
 // Legs in the rig frame (x forward, y left, z up, units of S): left front,
 // left hind, right front, right hind. Knees bend toward the pole.
@@ -189,7 +195,7 @@ export default function chameleon(stage) {
     mode: reduced ? "idle" : "enter", t: 0, idleT: 0, sleep: 0, mood: 0, blink: 0, nextBlink: 2.5,
     gait: 0, bend: 0, turn: 0, sway: 0, swing: 0, curl: 1, rock: 0, rockT: 0, zc: 0.14,
     headYaw: 0, headPitch: 0, gulp: 0, lock: 0, ix: 0, iy: 0, sampleT: 0,
-    held: null, pitch: 0, puff: 0, showT: 0, showK: 0,
+    held: null, pitch: 0, puff: 0, showT: 0, showK: 0, coilT: 0, stretchT: 0, tailN: 2,
   }
   if (reduced) { sp.x = stage.W - stage.S * 0.9; sp.y = stage.H - stage.S * 0.55; sp.th = -2.4 }
   const enter = { x: stage.W * 0.22, y: stage.H * 0.72 }
@@ -317,6 +323,7 @@ export default function chameleon(stage) {
         if (Math.abs(err) > 0.9) sp.th += clamp(err, -0.8 * dt, 0.8 * dt)
       }
       if (sp.rockT <= 0 && rand() < dt * 0.18) sp.rockT = 1.4 + rand()
+      if (sp.coilT <= 0 && sp.stretchT <= 0 && sp.idleT > 2 && rand() < dt / 12) sp.stretchT = STRETCH
       if (!reduced && sp.idleT > SLEEP_AFTER && !fly.on) { sp.mode = "sleep"; sp.ix = p.x; sp.iy = p.y }
     }
     sp.rockT = Math.max(0, sp.rockT - dt)
@@ -326,8 +333,29 @@ export default function chameleon(stage) {
     const sleeping = sp.mode === "sleep"
     sp.sleep += ((sleeping ? 1 : 0) - sp.sleep) * damp(sleeping ? 0.9 : 6, dt)
     sp.zc = 0.14 - 0.035 * sp.sleep + 0.006 * walkAmt
-    const curlTo = sleeping ? 1.28 : h ? 1.35 : sp.mode === "hunt" ? 0.55 : lerp(1.0, 0.2, walkAmt)
-    sp.curl += (curlTo - sp.curl) * damp(1.6, dt)
+    let curlTo = sleeping ? 1.28 : h ? 1.35 : sp.mode === "hunt" ? 0.55 : lerp(1.0, 0.2, walkAmt)
+    // the tail's own moves. n: how the curl is spread along it; high, it is all in the tip
+    let n = 2, rate = 1.6
+    if (sp.coilT > 0) {
+      // touched: out straight, then rolled up from the tip, tighter than in sleep, held, let go
+      sp.coilT -= dt
+      const t = COIL - sp.coilT
+      rate = 9
+      if (t < 0.28) curlTo = 0.04
+      else if (t < 1.25) { const k = smooth(0.28, 1.25, t); curlTo = lerp(0.04, 1.75, k); n = lerp(7, 2.6, k) }
+      else if (t < 2.3) { curlTo = 1.75 + 0.025 * Math.sin(t * 38); n = 2.6 }
+      else rate = 2.5
+    } else if (sp.stretchT > 0) {
+      // idling: a slow stretch out, then the tail winds back up from the tip
+      sp.stretchT -= dt
+      if (walkAmt > 0.2 || sp.mode !== "idle") sp.stretchT = 0
+      const t = STRETCH - sp.stretchT
+      rate = 3
+      if (t < 1.6) curlTo = 0.3
+      else { const k = smooth(1.6, STRETCH, t); curlTo = lerp(0.3, 1.0, k); n = lerp(6, 2, k) }
+    }
+    sp.curl += (curlTo - sp.curl) * damp(rate, dt)
+    sp.tailN += (n - sp.tailN) * damp(6, dt)
     sp.bend += (clamp(sp.turn * 0.22, -0.7, 0.7) - sp.bend) * damp(5, dt)
     sp.sway += (0.16 * walkAmt - sp.sway) * damp(4, dt)
     sp.swing += (0.7 * walkAmt - sp.swing) * damp(3, dt)
@@ -421,15 +449,17 @@ export default function chameleon(stage) {
       if (k < NB - 1) { px -= Math.cos(a) * ds; py -= Math.sin(a) * ds }
     }
     const Lt = 0.76, dl = Lt / NT, zP = C[(NB - 1) * 3 + 2]
-    const K = (3 * sp.curl * 7.4) / Lt
+    // curvature grows toward the tip as f^n; the whole tail turns 7.4 * curl radians whatever n is
+    const K = ((sp.tailN + 1) * sp.curl * 7.4) / Lt
     let phi = a, tx = px, ty = py
     for (let k = 1; k <= NT; k++) {
       const f = (k * dl) / Lt
-      phi += K * f * f * dl + sp.swing * Math.cos(sp.gait * TAU - f * 4) * dl * 2.2
+      phi += K * Math.pow(f, sp.tailN) * dl + sp.swing * Math.cos(sp.gait * TAU - f * 4) * dl * 2.2
       tx -= Math.cos(phi) * dl; ty -= Math.sin(phi) * dl
       const r = 0.044 * Math.pow(1 - f, 1.1) + 0.0035, i = NB - 1 + k
       C[i * 3] = tx; C[i * 3 + 1] = ty
-      C[i * 3 + 2] = lerp(zP, r + 0.004, smooth(0, 0.32, f)) + sp.curl * 0.018 * smooth(0.6, 1, f)
+      // laid along the page, the rolled-up tip riding over the turns outside it
+      C[i * 3 + 2] = lerp(zP, r + 0.004, smooth(0, 0.32, f)) + sp.curl * 0.018 * smooth(0.6, 1, f) + Math.max(0, sp.curl - 1) * 0.02 * smooth(0.45, 1, f)
       trunk.W[i] = r; trunk.H[i] = r * (1.25 - 0.25 * f)
       trunk.K[i] = 0.006 * (1 - f) * Math.abs(Math.sin(k * 1.7))
     }
@@ -640,6 +670,7 @@ export default function chameleon(stage) {
       sp.mood = 1
       sp.rockT = 1.2
       sp.showT = 2.6
+      sp.coilT = COIL; sp.stretchT = 0
       setColour(SHOW[sp.showK++ % SHOW.length])
       if (sp.mode === "sleep") { sp.mode = "idle"; sp.blink = 0 }
       sp.idleT = 0
