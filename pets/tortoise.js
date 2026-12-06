@@ -16,6 +16,8 @@ import { THREE, TAU, clamp, damp, angDiff, smooth, lerp, mulberry, solveLimb, Lo
 
 const SLEEP_AFTER = 12
 const SL = 0.3, SW = 0.235, SH = 0.24 // shell half length, half width, dome height (units of S)
+const REACH = 0.16 // how far the head moves out per unit of neck extension
+const GAUGE = 5 // how square a plate's outline is: higher is sharper
 
 // Plate centres in the top-down unit disk of the shell (a forward, b across):
 // five vertebrals down the spine, four costals a side, a ring of marginals.
@@ -25,18 +27,31 @@ for (const s of [1, -1]) for (const [a, b] of [[0.46, 0.56], [0.15, 0.64], [-0.1
 for (let k = 0; k < 24; k++) { const t = (k / 24) * TAU; PLATES.push([Math.cos(t) * 0.95, Math.sin(t) * 0.95, 2]) }
 
 // The plate a point on the shell belongs to, and how far out across it the
-// point is (0 at the plate's centre, 1 at its seam). The shader paints with
-// the same sums, so the knobs and the stars line up.
+// point is. The shader paints with the same sums, so the knobs and the stars line up.
 function plateAt(a, b) {
-  let d1 = 9, d2 = 9, i1 = 0, i2 = 0
+  let d1 = 9, i1 = 0
   for (let i = 0; i < PLATES.length; i++) {
     const c = PLATES[i], d = Math.hypot((a - c[0]) * SL, (b - c[1]) * SW)
-    if (d < d1) { d2 = d1; i2 = i1; d1 = d; i1 = i } else if (d < d2) { d2 = d; i2 = i }
+    if (d < d1) { d1 = d; i1 = i }
   }
-  const c1 = PLATES[i1], c2 = PLATES[i2]
-  const edge = (d2 * d2 - d1 * d1) / (2 * Math.hypot((c2[0] - c1[0]) * SL, (c2[1] - c1[1]) * SW))
-  return { rel: d1 / (d1 + edge + 1e-6), kind: c1[2] }
+  const c1 = PLATES[i1]
+  // how far out across its plate the point is: 0 at the centre, 1 at the seams, on rounded
+  // polygons (a soft max over the neighbours), so a pyramid's edges are rounded, not cut
+  const qx = (a - c1[0]) * SL, qy = (b - c1[1]) * SW
+  let sum = 0
+  for (let j = 0; j < PLATES.length; j++) {
+    if (j === i1) continue
+    const dx = (PLATES[j][0] - c1[0]) * SL, dy = (PLATES[j][1] - c1[1]) * SW
+    const r = (2 * (qx * dx + qy * dy)) / (dx * dx + dy * dy)
+    if (r > 0) sum += Math.pow(r, GAUGE)
+  }
+  return { rel: Math.pow(sum, 1 / GAUGE), kind: c1[2] }
 }
+
+// A plate's knob in profile: a cone whose tip, the areola, is rounded off.
+// 1 at the centre, 0 at the seam, where it meets its neighbour's cone in a V.
+const R0 = 0.3, KN = Math.hypot(1, R0) - R0
+const knob = (rel) => (Math.hypot(1, R0) - Math.hypot(Math.min(rel, 1), R0)) / KN
 
 // Legs in the rig frame (x forward, y left, z up, units of S). Knees bend toward the pole.
 const LEGS = []
@@ -63,7 +78,16 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
       if (d < d1) { d2 = d1; c2 = c1; d1 = d; c1 = PL[i]; } else if (d < d2) { d2 = d; c2 = PL[i]; }
     }
     float edge = (d2 * d2 - d1 * d1) / (2.0 * length((c2.xy - c1.xy) * k));
-    float rel = d1 / (d1 + edge + 1e-5);
+    vec2 q0 = (p - c1.xy) * k;
+    float sum = 0.0;
+    for (int j = 0; j < ${PLATES.length}; j++) {
+      vec2 dd = (PL[j].xy - c1.xy) * k;
+      float l2 = dot(dd, dd);
+      if (l2 < 1e-6) continue;
+      float r = 2.0 * dot(q0, dd) / l2;
+      if (r > 0.0) sum += pow(r, ${GAUGE}.0);
+    }
+    float rel = pow(sum, 1.0 / ${GAUGE}.0);
     float id = fract(sin(dot(c1.xy, vec2(12.9898, 78.233))) * 43758.5453);
     // the star: a gold boss in the middle, rays running out to the seams
     vec2 q = (p - c1.xy) * k;
@@ -76,19 +100,23 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
     float boss = 1.0 - smoothstep(0.25, 0.33, rel + 0.04 * sin(atan(q.y, q.x) * 3.0 + id * 6.0));
     if (c1.z > 1.5) boss *= 0.0;
     float gold = max(ray * smoothstep(0.12, 0.3, rel), boss);
-    float rings = sin(rel * 30.0);
-    float seam = 1.0 - smoothstep(0.0025, 0.007, edge);
+    // growth rings: terraces stepping down the pyramid, crowding toward the seam
+    float rings = sin(pow(rel, 0.8) * (c1.z > 1.5 ? 22.0 : 34.0));
+    float ringAmt = smoothstep(0.28, 0.5, rel);
+    float seam = 1.0 - smoothstep(0.002, 0.0065, edge);
     float grime = fbm(p * 9.0 + id * 7.0);
     vec3 o = mix(uInk, uGold * (0.82 + 0.3 * grime), gold);
-    o *= 0.9 + 0.1 * rings * (1.0 - gold * 0.5);
+    o *= 0.88 + 0.12 * rings * ringAmt * (1.0 - gold * 0.4);
     o *= 0.85 + 0.3 * grime * (1.0 - gold) + 0.1 * id;
-    o = mix(o, uInk * 0.5, seam);
+    // cavities: the V between two pyramids and the low flanks of the dome sit in shade
+    o *= (1.0 - 0.38 * smoothstep(0.6, 1.0, rel)) * mix(0.62, 1.0, smoothstep(0.0, 0.5, pat.w));
+    o = mix(o, uInk * 0.35, seam);
     col = o;
-    bump = rings * 0.12 * smoothstep(0.25, 0.5, rel) - seam * 0.8 + grime * 0.25;
-    rough = mix(0.55, 0.42, gold);
+    bump = rings * 0.14 * ringAmt - seam * 0.9 + grime * 0.2;
+    rough = mix(0.5, 0.4, gold) + 0.3 * seam;
     return;
   }
-  if (reg > 3.5) {
+  if (reg > 3.5 && reg < 4.5) {
     // eye: dark and glassy, a lid sliding down over it
     float r = length(pat.xy);
     vec3 e = mix(vec3(0.008), vec3(0.09, 0.05, 0.02), smoothstep(0.5, 0.95, r));
@@ -97,20 +125,31 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
     rough = mix(0.08, 0.6, lid);
     return;
   }
-  // skin: big scales on the legs, small ones on the neck and head
-  float s = reg > 2.5 ? 3.0 : (reg > 1.5 ? 2.2 : 2.4);
-  vec3 c = cells(vec2(pat.x * 40.0 / s, pat.y * 3.0 / s * 2.0), 0.7);
-  float dome = 1.0 - smoothstep(0.0, 0.6, c.x);
-  float gap = 1.0 - smoothstep(0.0, 0.1, c.y - c.x);
+  // skin: big scales on the legs, small ones on the head, smaller on the neck;
+  // the crown of the head is covered in a few broad shields
+  float s = reg > 4.5 ? 1.6 : reg > 2.5 ? 3.0 : (reg > 1.5 ? 2.2 : 2.4);
+  vec2 cp = vec2(pat.x * 40.0 / s, pat.y * 3.0 / s * 2.0);
+  bool crown = reg > 2.5 && reg < 3.5 && cos(pat.y) > 0.4 && pat.x > -0.5;
+  if (crown) cp = vec2(pat.x * 4.2, pat.y * 2.4);
+  vec3 c = cells(cp, 0.7);
+  float dome = 1.0 - smoothstep(0.0, crown ? 0.9 : 0.6, c.x);
+  float gap = 1.0 - smoothstep(0.0, crown ? 0.045 : 0.1, c.y - c.x);
   vec3 o = uSkin * (0.85 + 0.3 * c.z);
-  o = mix(o, uInk * 1.4, step(0.88, c.z) * 0.6); // a few dark scales
+  o = mix(o, uInk * 1.4, step(crown ? 0.8 : 0.88, c.z) * (crown ? 0.45 : 0.6)); // dark scales here and there, a few blotches on the crown
   o *= 0.82 + 0.28 * dome;
   o = mix(o, uInk, gap * 0.5);
+  if (reg > 4.5) {
+    // the neck: loose skin gathered in rings of folds
+    float f = sin(pat.x * 78.0 + 1.2 * sin(pat.y * 2.0 + pat.x * 11.0));
+    float crease = smoothstep(0.55, 1.0, f);
+    o *= 1.0 - 0.28 * crease;
+    dome = dome * 0.6 + 0.4 * (1.0 - crease);
+  }
   if (reg > 2.5 && pat.w > 0.62) { o = mix(uHorn, uHorn * 1.6, smoothstep(0.62, 0.95, pat.w)); dome = 1.0; gap = 0.0; } // the beak
   if (reg > 1.5 && reg < 2.5 && pat.w > 0.5) { float nail = smoothstep(0.5, 0.75, pat.w) * smoothstep(0.45, 0.8, abs(sin(pat.y * 3.0))); o = mix(o, uHorn * 0.7, nail); dome = mix(dome, 1.0, nail); gap *= 1.0 - nail; } // claws
   col = o;
   bump = dome * 0.7 - gap * 0.6;
-  rough = 0.62;
+  rough = 0.7;
 }
 `
 
@@ -125,18 +164,19 @@ export default function tortoise(stage) {
   const rig = new THREE.Group()
   body.add(rig)
   const srgb = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace)
-  const U = { uGold: { value: srgb(0.97, 0.78, 0.32) }, uInk: { value: srgb(0.035, 0.027, 0.022) }, uSkin: { value: srgb(0.74, 0.58, 0.3) }, uHorn: { value: srgb(0.22, 0.17, 0.11) }, uLid: { value: 0 } }
-  const skin = skinMaterial({ uniforms: U, glsl: GLSL, bump: 0.5, physical: { roughness: 0.55, clearcoat: 0.3, clearcoatRoughness: 0.35 } })
+  const U = { uGold: { value: srgb(0.97, 0.78, 0.32) }, uInk: { value: srgb(0.055, 0.042, 0.032) }, uSkin: { value: srgb(0.74, 0.58, 0.3) }, uHorn: { value: srgb(0.22, 0.17, 0.11) }, uLid: { value: 0 } }
+  // a waxy coat on the shell (and the eyes) that follows every ring; the dry skin stays matte
+  const skin = skinMaterial({ uniforms: U, glsl: GLSL, bump: 0.5, coatBump: true, physical: { roughness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.28 } })
 
   // ---------------- shell ----------------
-  const shellGeo = blobGeometry(112, 72, (x, y, z, out) => {
+  const shellGeo = blobGeometry(176, 124, (x, y, z, out) => {
     const a = x, b = -z, c = y // a forward, b across, c up
     let X, Y, Z
     if (c >= 0) {
       X = a * SL; Y = b * SW; Z = Math.pow(c, 0.85) * SH
-      // every plate rises into a knob ("pyramiding"), the rim only a little
+      // every plate rises into a pyramid, the rim plates only a little
       const pl = plateAt(a, b)
-      const kh = pl.kind === 2 ? 0.003 : 0.024 * Math.pow(Math.max(0, 1 - pl.rel), 1.5)
+      const kh = (pl.kind === 2 ? 0.007 : 0.036) * knob(pl.rel)
       const nx = a / SL, ny = b / SW, nz = c / SH, nl = Math.hypot(nx, ny, nz) || 1
       X += (nx / nl) * kh; Y += (ny / nl) * kh; Z += (nz / nl) * kh
       // the marginal plates flare out a touch, most at the back
@@ -164,37 +204,53 @@ export default function tortoise(stage) {
     dir: new THREE.Vector3(L.foot[0] - L.hip[0], L.foot[1] - L.hip[1], L.foot[2] - L.hip[2]).normalize(),
     pole: new THREE.Vector3(...L.pole).normalize(),
   }))
-  const neck = new Loft(12, 16, { material: skin, region: 1 })
+  // the neck: thick, loose and folded, region 5
+  const neck = new Loft(12, 18, { material: skin, region: 5 })
   rig.add(neck.mesh)
   const headG = new THREE.Group()
   headG.rotation.order = "ZYX"
   rig.add(headG)
-  const headGeo = blobGeometry(40, 28, (x, y, z, out) => {
-    const fr = smooth(-0.6, 1, x)
-    const Y = y * (1 - 0.3 * fr * fr), Z = z * (z > 0 ? 0.85 - 0.25 * fr * fr : 0.75)
-    out.p[0] = x * 0.068 + 0.048; out.p[1] = Y * 0.044; out.p[2] = Z * 0.038
+  // The head: a blunt wedge, widest at the temples, its crown flat and plated,
+  // a horny beak at the front; the eyes sit on the sides, toward the snout.
+  const headShape = (x, y, z, out) => {
+    const n = x > 0 ? 2.6 : 2.1
+    const k = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(x), n)), 1 / n) / Math.max(1e-3, Math.sqrt(Math.max(0, 1 - x * x)))
+    const u = (x + 1) / 2 // 0 at the back of the skull, 1 at the snout
+    const wide = (1 - 0.4 * Math.pow(smooth(0.4, 1, u), 1.3)) * (0.9 + 0.1 * smooth(0, 0.35, u))
+    const Z = z * k
+    out[0] = x * 0.06 + 0.052
+    out[1] = y * k * 0.043 * wide
+    out[2] = Z > 0 ? Math.pow(Z, 0.8) * 0.031 * (1 - 0.3 * smooth(0.55, 1, u)) : Z * 0.02
+    return out
+  }
+  const hp = [0, 0, 0]
+  const headGeo = blobGeometry(48, 34, (x, y, z, out) => {
+    headShape(x, y, z, hp)
+    out.p[0] = hp[0]; out.p[1] = hp[1]; out.p[2] = hp[2]
     out.pat[0] = x; out.pat[1] = Math.atan2(y, z); out.pat[2] = 3; out.pat[3] = x * 0.6 + (z < -0.1 ? 0.45 : 0) // the beak is low at the front
   })
   const head = new THREE.Mesh(headGeo, skin)
   head.castShadow = true
   headG.add(head)
   const jawPivot = new THREE.Group()
-  jawPivot.position.set(0.02, 0, -0.016)
+  jawPivot.position.set(0.02, 0, -0.014)
   headG.add(jawPivot)
   const jawGeo = blobGeometry(20, 12, (x, y, z, out) => {
-    out.p[0] = x * 0.05 + 0.04; out.p[1] = y * 0.032 * (1 - 0.3 * smooth(-0.5, 1, x)); out.p[2] = z * 0.012
+    out.p[0] = x * 0.05 + 0.038; out.p[1] = y * 0.03 * (1 - 0.3 * smooth(-0.5, 1, x)); out.p[2] = z * 0.011
     out.pat[0] = x; out.pat[1] = Math.atan2(y, z); out.pat[2] = 3; out.pat[3] = x * 0.6 + 0.4
   })
   jawPivot.add(new THREE.Mesh(jawGeo, skin))
   const eyeGeo = blobGeometry(16, 12, (x, y, z, out) => {
     const X = y, Y = -x, Z = z // front of the eye on +x
-    out.p[0] = X * 0.013; out.p[1] = Y * 0.013; out.p[2] = Z * 0.013
+    out.p[0] = X * 0.0125; out.p[1] = Y * 0.0125; out.p[2] = Z * 0.0125
     out.pat[0] = Y; out.pat[1] = Z; out.pat[2] = 4; out.pat[3] = X
   })
   for (const side of [1, -1]) {
+    const d = new THREE.Vector3(0.45, side * 0.86, 0.3).normalize()
+    headShape(d.x, d.y, d.z, hp)
     const e = new THREE.Mesh(eyeGeo, skin)
-    e.position.set(0.078, side * 0.024, 0.011) // sunk in: only the outer cap shows
-    e.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0.45, side, 0.35).normalize())
+    e.position.set(hp[0] - 0.002, hp[1] - side * 0.005, hp[2] - 0.002) // half sunk in: the outer cap bulges from the side of the head
+    e.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0.4, side, 0.3).normalize())
     headG.add(e)
   }
   const tail = new Loft(6, 10, { material: skin, region: 1 })
@@ -304,11 +360,11 @@ export default function tortoise(stage) {
     sp.legsIn += ((shy || sp.peekT > 0.3 ? 1 : 0) - sp.legsIn) * damp(sp.mode === "shy" ? 16 : sp.mode === "sleep" ? 1.5 : 3, dt)
     let extTo = shy ? 0 : sp.peekT > 0 ? 0.35 : 1
     if (sp.snap) {
-      // the lunge reaches as far as the fly is: the mouth moves 0.16 S per unit of ext along the neck
+      // the lunge reaches as far as the fly is: the mouth moves REACH S per unit of ext along the neck
       if (sp.snap.e === undefined) {
         const a = sp.th - sp.headYaw * smooth(0.1, 0.6, sp.ext)
         const along = fly.on ? (fly.x - mouth.x) * Math.cos(a) + (fly.y - mouth.y) * Math.sin(a) : S * 0.05
-        sp.snap.e = clamp(sp.ext + along / (S * 0.16), 0.6, 1.9)
+        sp.snap.e = clamp(sp.ext + along / (S * REACH), 0.6, 1.7)
       }
       extTo = sp.snap.t < 0.12 ? sp.snap.e : 1
     }
@@ -447,17 +503,18 @@ export default function tortoise(stage) {
     sp.headPitch += (pitchTo - sp.headPitch) * damp(4, dt)
     const e = sp.ext
     const yaw = sp.headYaw * smooth(0.1, 0.6, e)
-    const bx = 0.16, bz = sp.zc + 0.06 + bob
-    const reach = 0.02 + 0.16 * e
+    const bx = 0.18, bz = sp.zc + 0.045 + bob
+    const reach = 0.02 + REACH * e
     const jx = bx + Math.cos(yaw) * reach, jy = Math.sin(yaw) * reach, jz = bz + Math.sin(sp.headPitch) * reach * 0.8
     for (let k = 0; k < 12; k++) {
       const u = k / 11, w = smooth(0, 1, u)
-      // the neck leaves the shell straight, then bends toward the head; folds bunch up as it shortens
-      neck.C[k * 3] = lerp(bx - 0.08, jx, u)
+      // the neck leaves the shell low and straight, then rises and bends toward the head;
+      // thick at the base, its loose skin bunching up as it pulls in
+      neck.C[k * 3] = lerp(bx - 0.1, jx, u)
       neck.C[k * 3 + 1] = lerp(0, jy, w)
-      neck.C[k * 3 + 2] = lerp(bz - 0.01, jz, w) + Math.sin(Math.PI * u) * 0.012 * e
-      neck.W[k] = (0.03 - 0.004 * u) * (1 + 0.08 * Math.sin(u * 40) * (1 - e * 0.7))
-      neck.H[k] = neck.W[k] * 0.9
+      neck.C[k * 3 + 2] = lerp(bz - 0.015, jz, w) + Math.sin(Math.PI * u) * 0.014 * e
+      neck.W[k] = lerp(0.045, 0.037, u) * (1 + 0.06 * Math.sin(u * 40) * (1 - e * 0.7))
+      neck.H[k] = neck.W[k] * 0.86
     }
     neck.build()
     headG.position.set(jx, jy, jz)
@@ -473,7 +530,7 @@ export default function tortoise(stage) {
     }
     tail.build()
     root.updateMatrixWorld(true)
-    stage.toPage(v3.set(0.115, 0, -0.012).applyMatrix4(headG.matrixWorld), mouth)
+    stage.toPage(v3.set(0.11, 0, -0.012).applyMatrix4(headG.matrixWorld), mouth)
   }
 
   return {
@@ -484,7 +541,7 @@ export default function tortoise(stage) {
       const S = stage.S
       fly.update(dt, sp.x, sp.y, !reduced && sp.mode !== "enter" && sp.mode !== "sleep")
       // a held fly rides in the beak
-      if (fly.held) { stage.toPage(v3.set(0.115, 0, -0.008).applyMatrix4(headG.matrixWorld), page); fly.x = page.x; fly.y = page.y }
+      if (fly.held) { stage.toPage(v3.set(0.112, 0, -0.008).applyMatrix4(headG.matrixWorld), page); fly.x = page.x; fly.y = page.y }
       fly.draw(stage.time)
       stage.light(sp.x, sp.y, S * 0.95)
       stage.blob(sp.x, sp.y, S * 0.72, S * 0.58, sp.th, 0.5 * (1 - sp.z / (S * 0.45)))
