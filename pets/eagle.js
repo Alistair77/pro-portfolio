@@ -8,7 +8,10 @@
 //   perch   rest the pointer and it glides down beside it, flares, lands and
 //           folds its wings; its head snaps from one thing to the next.
 //   hunt    a fly you point at, or one that settles, gets a stoop: wings
-//           tucked, a dive, talons thrown forward at the last moment.
+//           tucked, a dive, talons thrown forward at the last moment. It
+//           carries the catch off in its talons, lands, pins it under one
+//           foot and mantles over it, then tears bites from it: a dip to the
+//           foot, a tug, a swallow and a glance round, and a wipe of the beak.
 //   poke    perched, it throws its wings wide in a threat display, arched,
 //           tail fanned, screaming. In the air it jinks away and drops a feather.
 //   carry   lift it and it beats hard against your hand, talons out; bring
@@ -23,8 +26,9 @@ const STAND = 0.15 // body height above the page when standing (units of S)
 const SH = [0.05, 0.05, 0.035] // left shoulder in the rig (x forward, y left, z up)
 const BONE = [0.13, 0.16, 0.12] // humerus, forearm, hand
 // Joint angles (deg) of humerus, forearm and hand in the wing plane: 0 points forward, 90 straight out.
-const POSE = { fold: [172, 8, 176], open: [95, 82, 100], flare: [80, 66, 90], stoop: [160, 20, 172], display: [94, 72, 106] }
-const FLYING = new Set(["soar", "land", "takeoff", "stoop", "climb"])
+const POSE = { fold: [172, 8, 176], open: [95, 82, 100], flare: [80, 66, 90], stoop: [160, 20, 172], display: [94, 72, 106], mantle: [104, 72, 70] }
+const FLYING = new Set(["soar", "land", "takeoff", "stoop", "climb", "carry"])
+const BITE = 0.75, BITES = 3 // seconds a bite takes, and how many make a meal
 
 // The wing's feathers (left wing; the right one is its mirror image). s: where the quill
 // sits on the bones (0 shoulder, 1 elbow, 2 wrist, 3 hand tip); edge: on the leading edge
@@ -411,7 +415,8 @@ export default function eagle(stage) {
     open: 1, stoopW: 0, flareW: 0, displayW: 0, beat: 0, amp: 0, rate: 2.3, flapT: 0, stand: 0, strike: 0, dangle: 0,
     tailSpread: 1, tailPitch: 0, ruffle: 0, rouse: 0,
     headYaw: 0, headTo: 0, headPitch: 0, cock: 0, cockTo: 0, glance: 0, gape: 0, scream: 0, blink: 0, nextBlink: 2, sleep: 0, tuck: 0,
-    lx: 0, ly: 0, idleT: 0, ix: 0, iy: 0, hop: 0, eatT: -1, grip: false, held: null,
+    lx: 0, ly: 0, idleT: 0, ix: 0, iy: 0, hop: 0, grip: false, held: null,
+    mantleW: 0, dip: 0, dipTo: 0, tug: 0, preyX: 0, preyY: 0,
   }
   if (reduced) { sp.x = stage.W - S0 * 0.9; sp.y = stage.H - S0 * 0.6; sp.z = STAND * S0; sp.v = 0; sp.th = -2.4; sp.open = 0; sp.stand = 1; sp.tailSpread = 0.1 }
   const drops = [] // feathers drifting down
@@ -444,7 +449,7 @@ export default function eagle(stage) {
     const prey = !reduced && fly.on && !fly.held && (fly.wanted > 0 || (fly.catchable() && still > 1.4))
     const cruise = S * (1.0 + 0.08 * Math.sin(sp.t * 0.23))
     let vT = 0, zT = STAND * S, flap = 0, rate = 2.3, open = 1, stoopW = 0, flareW = 0, displayW = 0
-    let stand = 0, strike = 0, dangle = 0, pitchT = 0, tailT = 0.9, rollT = 0
+    let stand = 0, strike = 0, dangle = 0, pitchT = 0, tailT = 0.9, rollT = 0, mantle = 0, gapeEat = -1
     const flying = FLYING.has(sp.mode) && !h
 
     if (h) {
@@ -456,7 +461,7 @@ export default function eagle(stage) {
       if (fly.on && !fly.held) {
         const d = Math.hypot(fly.x - sp.x, fly.y - sp.y)
         if (d < S * 1.4) sp.th += clamp(angDiff(sp.th, Math.atan2(fly.y - sp.y, fly.x - sp.x)), -2.5 * dt, 2.5 * dt)
-        if (Math.hypot(fly.x - gripAt.x, fly.y - gripAt.y) < S * 0.16 || Math.hypot(fly.x - beakAt.x, fly.y - beakAt.y) < S * 0.12) { fly.held = true; sp.grip = true; sp.eatT = 0 }
+        if (Math.hypot(fly.x - gripAt.x, fly.y - gripAt.y) < S * 0.16) { fly.held = true; sp.grip = true }
       }
       if (rand() < dt * 0.5) sp.scream = 0.7
     } else if (reduced) {
@@ -493,16 +498,25 @@ export default function eagle(stage) {
           zT = STAND * S + clamp((d - S * 0.2) * 0.55, 0, cruise - STAND * S)
           const fin = 1 - smooth(S * 0.25, S * 0.6, d)
           flareW = fin; stand = fin; flap = fin * 0.8; pitchT = -0.4 * fin; tailT = 0.9 + 0.1 * fin; rate = 2.6
+          if (sp.grip) strike = 0.5 * (1 - fin) // the catch hangs in its talons until it is down
           if (prey) setMode("stoop")
-          else if (moved && Math.hypot(p.x - sp.lx, p.y - sp.ly) > S * 0.9) { sp.flapT = 1.2; setMode("soar") }
-          else if (d < S * 0.09 && sp.z < (STAND + 0.05) * S) { sp.v = 0; sp.vz = 0; sp.idleT = 0; sp.ix = p.x; sp.iy = p.y; setMode("perch") }
+          else if (moved && !sp.grip && Math.hypot(p.x - sp.lx, p.y - sp.ly) > S * 0.9) { sp.flapT = 1.2; setMode("soar") }
+          else if (d < S * 0.09 && sp.z < (STAND + 0.05) * S) {
+            sp.v = 0; sp.vz = 0; sp.idleT = 0; sp.ix = p.x; sp.iy = p.y
+            if (sp.grip && fly.held) {
+              // the catch goes down under its right foot, a little ahead of it
+              const c = Math.cos(sp.th), sn = Math.sin(sp.th)
+              sp.preyX = sp.x + (c * 0.19 - sn * 0.02) * S; sp.preyY = sp.y + (sn * 0.19 + c * 0.02) * S
+              setMode("eat")
+            } else { sp.grip = false; setMode("perch") }
+          }
           break
         }
         case "takeoff": {
           // a few hard beats to climb away, then out into a circle
           vT = S * 0.62; zT = cruise; flap = 1; rate = 3; pitchT = -0.2; tailT = 1
           steer(stage.W / 2 - sp.x, stage.H * 0.45 - sp.y, 0.7, dt) // curving back over the page, not off it
-          if (sp.mt > 1.2 && sp.z > S * 0.55) setMode(prey ? "stoop" : "soar")
+          if (sp.mt > 1.2 && sp.z > S * 0.55) setMode(sp.grip ? "carry" : prey ? "stoop" : "soar")
           break
         }
         case "stoop": {
@@ -519,15 +533,51 @@ export default function eagle(stage) {
           const gx = fly.x - gripAt.x, gy = fly.y - gripAt.y, g = Math.hypot(gx, gy)
           if (g < S * 0.4) { vT = Math.min(vT, S * 0.2); const k = damp(5, dt) * near; sp.x += gx * k; sp.y += gy * k }
           pitchT = lerp(0.42, -0.35, near); tailT = lerp(0.15, 1, near)
-          if (Math.hypot(fly.x - gripAt.x, fly.y - gripAt.y) < S * 0.14 && gripAt.z < S * 0.14 && fly.catchable()) { fly.held = true; sp.grip = true; sp.eatT = 0; setMode("climb") }
+          if (Math.hypot(fly.x - gripAt.x, fly.y - gripAt.y) < S * 0.14 && gripAt.z < S * 0.14 && fly.catchable()) { fly.held = true; sp.grip = true; setMode("carry") }
           else if (sp.mt > 9) setMode("climb")
           break
         }
         case "climb": {
           vT = S * 0.6; zT = cruise; flap = 1; rate = 2.7; pitchT = -0.15; tailT = 1
           steer(stage.W / 2 - sp.x, stage.H * 0.45 - sp.y, 0.7, dt)
-          if (sp.grip) strike = 0.6 // carrying it in its talons
-          if (sp.mt > 2.2 && !sp.grip) setMode("soar")
+          if (sp.mt > 2.2) setMode(sp.grip ? "carry" : "soar")
+          break
+        }
+        case "carry": {
+          // the catch in its talons: a few hard beats up and on, then down somewhere to eat it
+          vT = S * 0.5; zT = S * 0.45; flap = sp.mt < 1 ? 1 : 0.3; rate = 2.8; pitchT = -0.12; tailT = 1; strike = 0.55
+          steer(stage.W / 2 - sp.x, stage.H * 0.5 - sp.y, 0.6, dt) // and back over the page
+          if (!fly.held) { sp.grip = false; setMode("soar") }
+          else if (sp.mt > 1.3) {
+            const a = sp.th + sp.turn * 0.5
+            sp.lx = clamp(sp.x + Math.cos(a) * S * 0.75, S * 0.4, stage.W - S * 0.4)
+            sp.ly = clamp(sp.y + Math.sin(a) * S * 0.75, S * 0.45, stage.H - S * 0.35)
+            setMode("land")
+          }
+          break
+        }
+        case "eat": {
+          // mantled over the catch: wings half open and drooped round it, tail spread, leaning in.
+          // Each bite: down to the foot, the beak closes, a tug up, a swallow and a glance round.
+          stand = 1; open = 0.4; tailT = 0.6; pitchT = 0.25; mantle = 1
+          sp.v = 0
+          const n = Math.floor(sp.mt / BITE), ph = (sp.mt % BITE) / BITE
+          if (n < BITES) {
+            sp.dipTo = ph < 0.38 ? 1 : ph < 0.55 ? 0.6 : 0.12
+            sp.tug = ph > 0.38 && ph < 0.55 ? Math.sin(((ph - 0.38) / 0.17) * Math.PI) : 0
+            gapeEat = ph < 0.28 ? smooth(0.1, 0.26, ph) * 0.55 : ph > 0.62 ? Math.max(0, Math.sin((ph - 0.62) * 33)) * 0.3 : 0
+            if (ph < 0.6) sp.headTo = 0
+            else if (ph - dt / BITE <= 0.6) sp.headTo = (rand() - 0.5) * 1.6 // a look round between bites
+            fly.size = 1 - 0.28 * n
+            if (n === BITES - 1 && ph > 0.45 && fly.held) fly.eaten() // the last of it
+          } else {
+            // a wipe of the beak, side to side, then done
+            sp.dipTo = 0.55; sp.tug = 0
+            sp.headTo = Math.sin((sp.mt - BITES * BITE) * 13) * 0.45
+            if (sp.mt > BITES * BITE + 0.8) { sp.grip = false; sp.idleT = 0; setMode("perch") }
+          }
+          // a swipe too close: it takes off with what is left, to finish it somewhere else
+          if (sp.mt > 0.3 && fly.held && p.speed > 900 && Math.hypot(p.x - sp.x, p.y - sp.y) < S * 0.6) { setMode("takeoff"); sp.vz = S * 1.2 }
           break
         }
         case "perch":
@@ -604,16 +654,14 @@ export default function eagle(stage) {
     sp.tuck += ((sp.mode === "sleep" ? 1 : 0) - sp.tuck) * damp(sp.mode === "sleep" ? 1.2 : 7, dt)
     sp.ruffle += ((sp.rouse > 0 ? 1 : 0.5 * sp.sleep + 0.6 * sp.displayW) - sp.ruffle) * damp(6, dt)
 
-    // eating: up to the beak, a few bites, gone
-    if (sp.eatT >= 0) {
-      sp.eatT += dt
-      if (sp.eatT > 1.6 && fly.held) { fly.eaten(); sp.grip = false; sp.eatT = -1 }
-      else if (!fly.held) { sp.grip = false; sp.eatT = -1 }
-    }
+    // the meal: mantled wings, the head down to the foot and tugging back
+    sp.mantleW += (mantle - sp.mantleW) * damp(mantle ? 5 : 3, dt)
+    if (sp.mode !== "eat") { sp.dipTo = 0; sp.tug = 0 }
+    sp.dip += (sp.dipTo - sp.dip) * damp(sp.dipTo > sp.dip ? 9 : 13, dt)
     sp.scream = Math.max(0, sp.scream - dt)
     let gapeTo = sp.scream > 0 ? 0.6 + 0.4 * Math.sin(sp.scream * 30) : 0
     if (sp.mode === "display") gapeTo = 0.75 + 0.25 * Math.sin(sp.mt * 22)
-    if (sp.eatT > 0.9) gapeTo = Math.max(0, Math.sin(sp.eatT * 18)) * 0.8
+    if (gapeEat >= 0) gapeTo = gapeEat
     sp.gape += (gapeTo - sp.gape) * damp(20, dt)
 
     // the head: bird-quick glances that hold, then snap to the next thing
@@ -623,11 +671,12 @@ export default function eagle(stage) {
     const lim = flying ? 0.8 : 1.9
     const want = clamp(angDiff(sp.th, Math.atan2(ly - sp.y, lx - sp.x)), -lim, lim)
     sp.glance -= dt
-    if (Math.abs(want - sp.headTo) > 0.22 || sp.glance <= 0) { sp.headTo = want; sp.glance = 0.5 + rand() * 1.6; sp.cockTo = flying ? 0 : (rand() - 0.5) * 0.5 }
+    if (sp.mode === "eat") sp.cockTo = 0
+    else if (Math.abs(want - sp.headTo) > 0.22 || sp.glance <= 0) { sp.headTo = want; sp.glance = 0.5 + rand() * 1.6; sp.cockTo = flying ? 0 : (rand() - 0.5) * 0.5 }
     sp.headYaw += (sp.headTo - sp.headYaw) * damp(17, dt)
     sp.cock += (sp.cockTo - sp.cock) * damp(10, dt)
     const near = Math.hypot(lx - sp.x, ly - sp.y)
-    const pitchTo = sp.mode === "display" ? -0.1 : sp.eatT > 0.9 ? 0.7 : flying ? 0.15 + sp.stoopW * 0.25 : clamp(0.6 - near / (S * 2), -0.1, 0.45)
+    const pitchTo = sp.mode === "display" ? -0.1 : sp.mode === "eat" ? -0.3 : flying ? 0.15 + sp.stoopW * 0.25 : clamp(0.6 - near / (S * 2), -0.1, 0.45)
     sp.headPitch += (pitchTo - sp.headPitch) * damp(8, dt)
     sp.nextBlink -= dt
     if (sp.nextBlink <= 0) { sp.blink = 0.22; sp.nextBlink = 2.5 + rand() * 4 }
@@ -669,17 +718,18 @@ export default function eagle(stage) {
       a = lerp(a, POSE.stoop[i], sp.stoopW)
       a = lerp(a, POSE.flare[i], sp.flareW)
       a = lerp(a, POSE.display[i], sp.displayW)
+      a = lerp(a, POSE.mantle[i], sp.mantleW)
       a = lerp(a, POSE.fold[i], up * 0.3)
       ANG[i] = a * D2R
       PT[i + 1][0] = PT[i][0] + Math.cos(ANG[i]) * BONE[i]
       PT[i + 1][1] = PT[i][1] + Math.sin(ANG[i]) * BONE[i]
     }
     let f = sp.open
-    f = lerp(f, 0.1, sp.stoopW); f = lerp(f, 1, sp.flareW); f = lerp(f, 1, sp.displayW); f = lerp(f, 0.7, up * 0.6)
-    const spread = clamp(sp.open * (1 - sp.stoopW) * (1 - 0.5 * down) + sp.flareW * 0.3, 0, 1)
+    f = lerp(f, 0.1, sp.stoopW); f = lerp(f, 1, sp.flareW); f = lerp(f, 1, sp.displayW); f = lerp(f, 0.9, sp.mantleW); f = lerp(f, 0.7, up * 0.6)
+    const spread = clamp(sp.open * (1 - sp.stoopW) * (1 - 0.5 * down) + sp.flareW * 0.3 + sp.mantleW * 0.25, 0, 1)
     const curl = 0.6 + 0.9 * sp.open * (1 - sp.stoopW) + down * 1.2 - up * 0.6
-    dih = lerp(-0.3, 0.1, sp.open) + amp * 0.8 * Math.sin(sp.beat) + sp.flareW * 0.22 + sp.displayW * 0.12 + sp.stoopW * 0.08
-    tip = 0.08 * sp.open + amp * 0.45 * Math.sin(sp.beat - 1.0) - sp.displayW * 0.5
+    dih = lerp(-0.3, 0.1, sp.open) + amp * 0.8 * Math.sin(sp.beat) + sp.flareW * 0.22 + sp.displayW * 0.12 + sp.stoopW * 0.08 - sp.mantleW * 0.2
+    tip = 0.08 * sp.open + amp * 0.45 * Math.sin(sp.beat - 1.0) - sp.displayW * 0.5 - sp.mantleW * 0.25
 
     const c = w.cards, sl = atlas.slots
     for (const F of FEATHERS) {
@@ -736,9 +786,22 @@ export default function eagle(stage) {
 
     // neck and head
     const tk = smooth(0, 1, sp.tuck), lean = sp.displayW * 0.015, fwd = sp.open * (1 - sp.stand)
-    const hx = lerp(lerp(0.135, 0.15, fwd) + lean, 0.02, tk)
-    const hy = lerp(0, -0.04, tk)
-    const hz = lerp(lerp(0.05, 0.03, fwd) - lean, 0.072, tk)
+    let hx = lerp(lerp(0.135, 0.15, fwd) + lean, 0.02, tk)
+    let hy = lerp(0, -0.04, tk)
+    let hz = lerp(lerp(0.05, 0.03, fwd) - lean, 0.072, tk)
+    let hp = lerp(sp.headPitch, 0.35, tk)
+    if (sp.dip > 0.001 || sp.tug > 0.001) {
+      // eating: the beak reaches down to the catch under its foot, then tugs back up
+      root.updateMatrixWorld(true)
+      inv.copy(rig.matrixWorld).invert()
+      v3.set(sp.preyX, -sp.preyY, 0).applyMatrix4(inv)
+      const pd = 1.15, c = Math.cos(pd), sn = Math.sin(pd), d = smooth(0, 1, sp.dip)
+      // where the head goes so the tip of the beak (0.136, 0, -0.018 in the head) is on it
+      hx = lerp(hx, v3.x - (0.136 * c - 0.018 * sn), d) - 0.06 * sp.tug
+      hy = lerp(hy, v3.y, d)
+      hz = lerp(hz, v3.z + 0.136 * sn + 0.018 * c + 0.004, d) + 0.05 * sp.tug
+      hp = lerp(hp, pd, d) - 0.7 * sp.tug
+    }
     for (let k = 0; k < 8; k++) {
       const u = k / 7, w = smooth(0, 1, u)
       neck.C[k * 3] = lerp(0.06, hx, u)
@@ -749,7 +812,7 @@ export default function eagle(stage) {
     }
     neck.build()
     headG.position.set(hx, hy, hz)
-    headG.rotation.set(sp.cock * (1 - tk), lerp(sp.headPitch, 0.35, tk), lerp(-sp.headYaw, -2.7, tk))
+    headG.rotation.set(sp.cock * (1 - tk), hp, lerp(-sp.headYaw, -2.7, tk))
     headG.scale.setScalar(1 + 0.05 * sp.ruffle)
     jaw.rotation.y = sp.gape * 0.42
     beak.rotation.y = -sp.gape * 0.08
@@ -767,7 +830,8 @@ export default function eagle(stage) {
       fx = lerp(fx, 0.02, sp.dangle); fy = lerp(fy, s * 0.05, sp.dangle); fz = lerp(fz, -0.17, sp.dangle)
       if (sp.stand > 0.001) {
         // standing: a spot on the page under the shoulder
-        const c = Math.cos(sp.th), sn = Math.sin(sp.th), gx = sp.x + (c * 0.04 + sn * s * 0.045) * S, gy = sp.y + (sn * 0.04 - c * s * 0.045) * S
+        const pin = s < 0 ? sp.mantleW : 0, fw = lerp(0.04, 0.12, pin), lt = s * lerp(0.045, 0.028, pin)
+        const c = Math.cos(sp.th), sn = Math.sin(sp.th), gx = sp.x + (c * fw + sn * lt) * S, gy = sp.y + (sn * fw - c * lt) * S
         v3.set(gx, -gy, 0).applyMatrix4(inv)
         fx = lerp(fx, v3.x, sp.stand); fy = lerp(fy, v3.y, sp.stand); fz = lerp(fz, v3.z, sp.stand)
       }
@@ -783,7 +847,7 @@ export default function eagle(stage) {
       L.foot.quaternion.copy(qb).slerp(qa, sp.stand)
       // toes: three forward, one back; spread to strike, curled round a fly, flat when standing
       const spread = Math.max(sp.strike * (sp.grip ? 0.2 : 1), sp.dangle * 0.6, sp.stand)
-      const curl = sp.grip ? 1.1 : lerp(0.7, 0.12, spread)
+      const curl = sp.mode === "eat" ? (s < 0 ? 0.5 : 0.12) : sp.grip ? 1.1 : lerp(0.7, 0.12, spread)
       L.toes.forEach((T, k) => {
         const yaw = k === 3 ? Math.PI : (k - 1) * lerp(0.15, 0.42, spread) + s * 0.12
         let x = 0, y = 0, z = 0, pitch = lerp(0.5, sp.stand > 0.5 ? 0.04 : 0.15, spread)
@@ -873,7 +937,8 @@ export default function eagle(stage) {
       const S = stage.S
       fly.update(dt, sp.x, sp.y, !reduced && sp.mode !== "sleep")
       // a caught fly rides in the talons until it is eaten
-      if (fly.held) { fly.x = sp.eatT > 0.9 ? beakAt.x : gripAt.x; fly.y = sp.eatT > 0.9 ? beakAt.y : gripAt.y }
+      if (fly.held) { fly.x = sp.mode === "eat" ? sp.preyX : gripAt.x; fly.y = sp.mode === "eat" ? sp.preyY : gripAt.y }
+      fly.under = fly.held // in its talons or under its foot, the catch is beneath the bird
       fly.draw(stage.time)
       drawDrops(dt)
       // light and shadow: the shadow falls down and right of the bird, further the higher it flies
@@ -900,7 +965,8 @@ export default function eagle(stage) {
         sp.flapT = 1.2
         sp.vz += stage.S * 0.9
         dropFeather()
-      } else { setMode("display"); sp.idleT = 0 }
+      } else if (sp.mode === "eat") { sp.scream = 0.8; sp.displayW = 0.7 } // it mantles harder over its food and screams
+      else { setMode("display"); sp.idleT = 0 }
     },
     lift(x, y) {
       sp.held = { ox: sp.x - x, oy: sp.y - y }
@@ -910,9 +976,9 @@ export default function eagle(stage) {
     drop() {
       if (!sp.held) return
       sp.held = null
-      setMode("takeoff")
+      sp.grip = fly.held
+      setMode(sp.grip ? "carry" : "takeoff") // a catch it made in your hand, it takes off to eat
       sp.v = stage.S * 0.3
-      if (!fly.held) sp.grip = false
     },
     dispose() {
       disposeTree(root)

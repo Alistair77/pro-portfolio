@@ -723,14 +723,14 @@ const makeFlySprites = () => ({
 export function createFly(stage, rand) {
   flySprites ??= makeFlySprites()
   // wanted > 0: the pointer is (or just was) on the fly, and pets go for it at once
-  const f = { on: false, state: "off", x: 0, y: 0, vx: 0, vy: 0, t: 0, life: 0, next: 6 + rand() * 6, ax: 0, ay: 0, seed: 0, held: false, angle: 0, land: 0, wanted: 0 }
+  const f = { on: false, state: "off", x: 0, y: 0, vx: 0, vy: 0, t: 0, life: 0, next: 6 + rand() * 6, ax: 0, ay: 0, seed: 0, held: false, angle: 0, land: 0, wanted: 0, size: 1, under: false }
   const pickAnchor = (hx, hy) => {
     const S = stage.S, a = rand() * TAU, r = S * (0.75 + rand() * 0.7)
     f.ax = clamp(hx + Math.cos(a) * r, 40, stage.W - 40)
     f.ay = clamp(hy + Math.sin(a) * r, 90, stage.H - 40)
   }
   f.catchable = () => f.on && !f.held && (f.state === "land" || Math.hypot(f.vx, f.vy) < 80)
-  f.eaten = () => { f.on = false; f.held = false; f.state = "off"; f.wanted = 0; f.next = 9 + rand() * 8 }
+  f.eaten = () => { f.on = false; f.held = false; f.state = "off"; f.wanted = 0; f.size = 1; f.under = false; f.next = 9 + rand() * 8 }
   f.update = (dt, hx, hy, allowed) => {
     const S = stage.S, p = stage.ptr
     if (!f.on) {
@@ -790,13 +790,14 @@ export function createFly(stage, rand) {
   }
   f.draw = (time) => {
     if (!f.on) return
-    const ctx = stage.fxA, { body, wing } = flySprites
+    // under: drawn beneath the pets (pinned under a foot, say), not over them
+    const ctx = f.under ? stage.fxB : stage.fxA, { body, wing } = flySprites
     const landed = f.state === "land" || f.held
     const ang = landed ? f.angle : Math.atan2(f.vy, f.vx)
     ctx.save()
     ctx.translate(f.x, f.y)
     ctx.rotate(ang)
-    const s = clamp(stage.S / 210, 0.72, 1.2)
+    const s = clamp(stage.S / 210, 0.72, 1.2) * f.size // size: a pet eating it bite by bite shrinks it
     ctx.scale(s, s)
     ctx.globalAlpha = 0.2
     ctx.drawImage(body, landed ? -10 : -6, landed ? -5 : 4, 24, 14)
@@ -810,7 +811,8 @@ export function createFly(stage, rand) {
     }
     ctx.drawImage(body, -12, -7, 24, 14)
     ctx.restore()
-    stage.dirtyA = true
+    if (f.under) stage.dirtyB = true
+    else stage.dirtyA = true
   }
   return f
 }
