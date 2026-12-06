@@ -13,12 +13,22 @@
   font: 400 clamp(46px, 9.4vw, 190px) / 1 var(--display); letter-spacing: .04em; text-transform: uppercase;
   color: #fff; translate: -50% -50%; transform-origin: 0 0; will-change: transform;
 }
-.loader-name > span { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .04em; }
-.loader-name i { display: inline-block; font-style: normal; transform: translateY(105%); animation: loader-rise .9s var(--ease-reveal) forwards; animation-delay: calc(var(--i) * 45ms + 120ms); }
+/* Each word is a slit the letters rise through; the slit opens up once they are in, so the glow can spread. */
+.loader-name > span { display: inline-block; clip-path: inset(0); vertical-align: top; padding-bottom: .04em; animation: loader-unclip 1ms 1.78s forwards; }
+.loader-name i { display: inline-block; font-style: normal; transform: translateY(105%); animation: loader-rise .9s var(--ease-reveal) forwards, loader-pulse 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * 45ms + 120ms), calc(var(--i) * 50ms + 1.8s); --glow: color-mix(in srgb, #4d7dff, #ff3d5e calc(var(--i) * 6.25%)); }
+/* Once the letters are up, a light pulses through the name, letter by letter: blue on the left, red on
+   the right, like the hero's silk. It stops as the name flies into the hero. */
+.loader.is-leaving .loader-name i { animation: none; transform: none; }
 .loader-meter { position: fixed; z-index: 9999; left: 50%; bottom: clamp(32px, 7vh, 72px); width: min(260px, 60vw); transform: translateX(-50%); display: grid; gap: 12px; font: 400 12px / 1 var(--mono); letter-spacing: .22em; color: #ffffff8c; text-align: center; }
 .loader-bar { height: 1px; background: #ffffff26; }
 .loader-bar b { display: block; height: 100%; background: #fff; transform: scaleX(var(--progress, 0)); transform-origin: left; transition: transform .35s var(--ease-card); }
 @keyframes loader-rise { to { transform: none; } }
+@keyframes loader-unclip { to { clip-path: inset(-1em); } }
+@keyframes loader-pulse { 0%, 30%, 100% { text-shadow: 0 0 0 #0000; } 12% { text-shadow: 0 0 .06em #fff, 0 0 .22em var(--glow), 0 0 .6em var(--glow); } }
 
-@media (max-width: 767px) { .loader-name { font-size: 12.4vw; } }
-@media (prefers-reduced-motion: reduce) { .loader-name i { animation: none; transform: none; } .loader-bar b { transition: none; } }
+@media (max-width: 767px) {
+  .loader-name { font-size: 14.4vw; }
+  .loader-meter { width: 70vw; gap: 14px; font-size: 15px; }
+  .loader-bar { height: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .loader-name > span, .loader-name i { animation: none; transform: none; } .loader-bar b { transition: none; } }

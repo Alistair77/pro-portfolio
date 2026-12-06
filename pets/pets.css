@@ -11,5 +11,5 @@
   .pet-picker button { width: 30px; }
   .pet-picker svg { width: 18px; height: 18px; }
 }
-@media (max-width: 767px) { .pet-picker { top: calc(11.5lvh + 96px); right: 24px; } }
+@media (max-width: 767px) { .pet-picker { top: calc(11.5lvh + 126px); right: 24px; } }
 @media (prefers-reduced-motion: reduce) { .pet-picker button { transition: none; } }

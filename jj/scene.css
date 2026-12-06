@@ -237,5 +237,10 @@ html:has(.jj-panel[open]) { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .jj-social a { transition: none; } }
 .jj-wordmark { pointer-events: none; }   /* spans the full width; let clicks reach the profile links */
-/* Phones: no room beside the name, so the links sit under the signature on the right. */
-@media (max-width: 767px) { .jj-social { top: calc(11.5lvh + 52px); right: 24px; } }
+/* Phones: no room beside the name, so the links sit under the signature on the right, at full touch size,
+   low enough to clear the caption's long lines (its last line is short). */
+@media (max-width: 767px) {
+  .jj-social { top: calc(11.5lvh + 72px); right: 24px; }
+  .jj-social a { width: 44px; }
+  .jj-social svg { width: 20px; height: 20px; }
+}

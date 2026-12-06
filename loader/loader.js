@@ -11,7 +11,7 @@
   const count = loader.querySelector(".loader-count");
   const wordmark = document.querySelector(".jj-wordmark");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const MIN_WAIT = reduced ? 300 : 1900;   // the letter reveal takes about 1.8s
+  const MIN_WAIT = reduced ? 300 : 2700;   // the letter reveal takes about 1.8s, then a light passes through the name
   const MAX_WAIT = 6000;                   // slow network: show the site anyway
   const start = performance.now();
 
@@ -50,6 +50,7 @@
   }
 
   function leave() {
+    loader.classList.add("is-leaving");    // the light stops pulsing through the name
     root.classList.remove("is-loading");   // hero reveals start under the wipe
     wordmark.style.animation = "none";     // the flying name stands in for its fade-in
     const to = textBox(wordmark);
