@@ -144,104 +144,176 @@ function wingGeometry(W) {
 
 // ---------------------------------------------------------------------------
 // The flower: a pink cosmos that opens on the page now and then for the
-// butterfly to drink from. Painted once into sprites, drawn under the butterfly.
+// butterfly to drink from. Eight cupped, ridged petals with toothed ends round
+// a disc of florets on a sunflower spiral, over sprays of feathery leaves;
+// lit like the pets, under the butterfly.
 // ---------------------------------------------------------------------------
 const PETALS = 8
-let flowerArt = null
-function paintFlower() {
-  const rand = mulberry(11)
-  const mk = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")] }
-  const speckle = (ctx, w, h, k) => {
-    const img = ctx.getImageData(0, 0, w, h), a = img.data
-    for (let i = 0; i < a.length; i += 4) { const n = (rand() - 0.5) * k; a[i] += n; a[i + 1] += n; a[i + 2] += n }
-    ctx.putImageData(img, 0, 0)
+const FR = 0.235, P0 = 0.03, PL = FR - P0 // the flower's radius open, where the petals start, their length (units of S)
+const DISC = 0.052, DZ = 0.03, DH = 0.018 // the disc: radius, height of its rim, and of its dome above that
+
+const FLOWER_GLSL = /* glsl */ `
+void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inout vec3 glow) {
+  if (pat.z < 0.5) {
+    // a petal: u from the base to the teeth, v across (-1..1)
+    float u = pat.x, v = pat.y;
+    vec3 c = mix(uDeep, uPink, smoothstep(0.03, 0.3, u));
+    c = mix(c, uPale, smoothstep(0.45, 1.05, u) * 0.5);
+    // veins fanning out to the teeth, each in a shallow groove, finer ones between
+    float vein = 1.0 - smoothstep(0.0, 0.2, abs(fract(v * 5.5 + 0.5) - 0.5));
+    float fine = 1.0 - smoothstep(0.05, 0.42, abs(fract(v * 11.0) - 0.5));
+    vein *= smoothstep(0.03, 0.25, u); fine *= smoothstep(0.12, 0.5, u);
+    // fade them out where they crowd closer than a pixel or two (toward the base), or they shimmer
+    vein *= 1.0 - smoothstep(0.2, 0.45, fwidth(v * 5.5)); fine *= 1.0 - smoothstep(0.2, 0.45, fwidth(v * 11.0));
+    c *= 1.0 - 0.14 * vein - 0.05 * fine;
+    c *= 0.93 + 0.14 * vnoise(vec2(u * 8.0, v * 3.0 + 7.0));
+    col = c;
+    glow = uPink * 0.07 * smoothstep(0.15, 1.0, u); // light coming through the thin petal
+    bump = -vein * 0.4 - fine * 0.06;
+    rough = 0.5;
+    return;
   }
-  // a petal, tip up: narrow at the base, broad at the end with three teeth
-  const [petal, d] = mk(160, 320)
-  const P = (u, v) => [80 + u * 160, 320 - v * 320]
-  const T = [[0.49, 0.76], [0.49, 0.9], [0.41, 0.955], [0.36, 1], [0.29, 0.985], [0.21, 0.975], [0.15, 0.93], [0.09, 1], [0, 0.995]] // an end, then (control, end) pairs
-  const edge = new Path2D()
-  edge.moveTo(...P(0, 0))
-  edge.bezierCurveTo(...P(0.14, 0.12), ...P(0.5, 0.42), ...P(0.49, 0.76))
-  for (let i = 1; i < T.length; i += 2) edge.quadraticCurveTo(...P(...T[i]), ...P(...T[i + 1]))
-  for (let i = T.length - 2; i > 0; i -= 2) edge.quadraticCurveTo(...P(-T[i][0], T[i][1]), ...P(-T[i - 1][0], T[i - 1][1]))
-  edge.bezierCurveTo(...P(-0.5, 0.42), ...P(-0.14, 0.12), ...P(0, 0))
-  edge.closePath()
-  const g = d.createLinearGradient(0, 320, 0, 0)
-  for (const [t, c] of [[0, "#7d0b33"], [0.14, "#c2215f"], [0.42, "#ea5896"], [0.78, "#f68fba"], [1, "#fbb6d2"]]) g.addColorStop(t, c)
-  d.fillStyle = g
-  d.fill(edge)
-  d.save()
-  d.clip(edge)
-  // cupped: shaded at the sides, a sheen down the middle
-  const sh = d.createLinearGradient(0, 0, 160, 0)
-  for (const [t, c] of [[0, "rgba(80,0,35,0.25)"], [0.3, "rgba(255,255,255,0)"], [0.52, "rgba(255,238,246,0.24)"], [0.72, "rgba(255,255,255,0)"], [1, "rgba(80,0,35,0.2)"]]) sh.addColorStop(t, c)
-  d.fillStyle = sh
-  d.fillRect(0, 0, 160, 320)
-  // veins fanning out to the teeth
-  for (const [n, a, w] of [[7, 0.3, 1.6], [12, 0.12, 1]]) {
-    d.strokeStyle = `rgba(130,8,64,${a})`
-    d.lineWidth = w
-    for (let k = 0; k < n; k++) {
-      const u = (k / (n - 1) - 0.5) * 0.8
-      d.beginPath(); d.moveTo(...P(u * 0.08, 0.02)); d.quadraticCurveTo(...P(u * 0.7, 0.5), ...P(u, 0.97)); d.stroke()
+  if (pat.z < 1.5) {
+    // the disc: florets on a sunflower spiral; buds in the middle, open gold stars with pollen round the rim
+    vec2 q = pat.xy;
+    float rr = length(q), n0 = floor(rr * rr * 260.0), best = 9.0, bn = 0.0;
+    vec2 bc = vec2(0.0);
+    for (int j = -26; j <= 26; j++) {
+      float n = n0 + float(j);
+      if (n < 0.0 || n > 259.0) continue;
+      float a = n * 2.39996, r = sqrt((n + 0.5) / 260.0);
+      vec2 cc = r * vec2(cos(a), sin(a));
+      float d = length(q - cc);
+      if (d < best) { best = d; bn = n; bc = cc; }
+    }
+    float t = best / 0.062, ro = sqrt(bn / 260.0);
+    float open = smoothstep(0.6, 0.78, ro);
+    float dome = 1.0 - smoothstep(0.0, 1.0, t);
+    vec3 bud = mix(uBudIn, uBudOut, smoothstep(0.1, 0.65, ro)) * (0.55 + 0.45 * dome);
+    float ang = atan(q.y - bc.y, q.x - bc.x);
+    float star = 1.0 - smoothstep(0.62, 0.8, t / (0.78 + 0.22 * cos(5.0 * ang + bn)));
+    vec3 o = mix(uGold * 0.45, uGold, star);
+    o = mix(o, uAnther, 1.0 - smoothstep(0.2, 0.34, t)); // the dark tube of anthers
+    o += uGold * 0.5 * step(0.82, h21(floor(q * 140.0))) * (1.0 - smoothstep(0.25, 0.55, t)); // pollen on it
+    vec3 c = mix(bud, o, open);
+    c *= 1.0 - 0.5 * smoothstep(0.82, 1.05, t); // the gaps between florets
+    c *= 1.0 - 0.3 * smoothstep(0.86, 1.0, rr); // shade under the rim
+    col = c;
+    bump = dome * 0.8 + star * open * 0.3;
+    rough = 0.6;
+    return;
+  }
+  // a leaf: a feathery spray, darker at the base, each thread rounded with a paler middle
+  float a = 1.0 - abs(pat.y);
+  vec3 c = mix(uLeafDeep, uLeaf, smoothstep(0.0, 0.9, pat.x));
+  c *= 0.8 + 0.3 * a;
+  col = c;
+  bump = a * 0.4;
+  rough = 0.5;
+}
+`
+
+// a petal, its base at the origin, pointing along +x: narrow at the base, broad and toothed at the end,
+// cupped across, arched along, ridged with its veins
+function petalGeometry() {
+  const NU = 18, NV = 18, pos = [], pat = [], idx = []
+  const hw = (u) => 0.014 + 0.066 * (1 - Math.pow(1 - Math.min(1, u / 0.9), 1.8))
+  for (let i = 0; i <= NU; i++)
+    for (let j = 0; j <= NV; j++) {
+      const v = (j / NV) * 2 - 1
+      const u = (i / NU) * (0.97 + 0.03 * Math.cos(v * Math.PI * 3)) // three shallow teeth at the end
+      const w = hw(u)
+      const z = 0.014 * Math.sin(Math.PI * u * 0.9) * smooth(0, 0.25, u) // arched along
+        + 0.2 * w * v * v // cupped across
+        + 0.0012 * Math.cos(v * Math.PI * 4.5) * smooth(0.1, 0.5, u) // ridged
+        - 0.008 * smooth(0.75, 1, u) // the end curls down
+      pos.push(u * PL, v * w, z)
+      pat.push(u, v, 0, 0)
+    }
+  for (let i = 0; i < NU; i++)
+    for (let j = 0; j < NV; j++) {
+      const a = i * (NV + 1) + j, b = a + NV + 1
+      idx.push(a, b, a + 1, b, b + 1, a + 1)
+    }
+  return ribbonsDone(pos, pat, idx)
+}
+
+// a feathery cosmos leaf along +x: a midrib with pairs of thread-thin leaflets, all ribbons facing up
+function leafGeometry() {
+  const pos = [], pat = [], idx = []
+  const ribbon = (pts, w0, w1, rib) => {
+    const base = pos.length / 3
+    for (let k = 0; k < pts.length; k++) {
+      const p = pts[k], q = pts[Math.min(pts.length - 1, k + 1)], o = pts[Math.max(0, k - 1)]
+      let tx = q[0] - o[0], ty = q[1] - o[1]
+      const tl = Math.hypot(tx, ty) || 1
+      tx /= tl; ty /= tl
+      const s = k / (pts.length - 1), w = lerp(w0, w1, s)
+      pos.push(p[0] - ty * w, p[1] + tx * w, p[2], p[0] + ty * w, p[1] - tx * w, p[2])
+      pat.push(s, -1, 2, rib, s, 1, 2, rib)
+      if (k) idx.push(base + (k - 1) * 2, base + k * 2, base + (k - 1) * 2 + 1, base + k * 2, base + k * 2 + 1, base + (k - 1) * 2 + 1)
     }
   }
-  d.restore()
-  speckle(d, 160, 320, 14)
-  d.strokeStyle = "rgba(110,0,45,0.4)" // the edge a shade darker, so it reads on a pale page
-  d.lineWidth = 2
-  d.stroke(edge)
-
-  // the disc: florets in a sunflower spiral, tight buds in the middle, open gold round the rim
-  const [disc, e] = mk(128, 128)
-  const base = e.createRadialGradient(54, 52, 4, 64, 64, 62)
-  for (const [t, c] of [[0, "#ffd65e"], [0.65, "#e09524"], [1, "#8f5210"]]) base.addColorStop(t, c)
-  e.fillStyle = base
-  e.beginPath(); e.arc(64, 64, 60, 0, TAU); e.fill()
-  for (let i = 1; i <= 150; i++) {
-    const q = Math.sqrt(i / 150), a = i * 2.39996, x = 64 + Math.cos(a) * 56 * q, y = 64 + Math.sin(a) * 56 * q, r = 1.6 + 2.4 * q
-    e.fillStyle = q < 0.6 ? `rgb(${(150 + 90 * q) | 0},${(85 + 80 * q) | 0},18)` : "#ffd23c"
-    e.beginPath(); e.arc(x, y, r, 0, TAU); e.fill()
-    e.fillStyle = "rgba(255,248,210,0.5)" // lit from the top left, like everything else on the page
-    e.beginPath(); e.arc(x - r * 0.3, y - r * 0.3, r * 0.4, 0, TAU); e.fill()
+  const L = 0.3, at = (s) => [0.02 + s * L, 0.018 * Math.sin(Math.PI * s), 0.004 + 0.01 * Math.sin(Math.PI * s * 0.8)]
+  ribbon(Array.from({ length: 12 }, (_, k) => at(k / 11)), 0.0035, 0.001, 1)
+  for (let k = 0; k < 10; k++) {
+    const s = 0.12 + k * 0.088, c = at(s), len = 0.022 + 0.07 * (1 - s) * (1 - s * 0.3)
+    for (const side of [1, -1]) {
+      const a0 = side * (0.95 - 0.45 * s), pts = []
+      for (let q = 0; q <= 5; q++) {
+        const t = q / 5, a = a0 * (1 - 0.35 * t) // each thread curves toward the tip
+        const x = c[0] + Math.cos(a) * len * t, y = c[1] + Math.sin(a) * len * t
+        pts.push([x, y, c[2] + 0.004 * Math.sin(Math.PI * t) - 0.003 * t])
+      }
+      ribbon(pts, 0.0028, 0.0008, 0)
+    }
   }
-  e.strokeStyle = "rgba(80,35,0,0.5)"
-  e.lineWidth = 3
-  e.beginPath(); e.arc(64, 64, 60, 0, TAU); e.stroke()
+  return ribbonsDone(pos, pat, idx)
+}
 
-  // a leaf, tip up
-  const [leaf, l] = mk(96, 256)
-  const blade = new Path2D()
-  blade.moveTo(48, 256)
-  blade.bezierCurveTo(2, 196, 8, 84, 48, 2)
-  blade.bezierCurveTo(88, 84, 94, 196, 48, 256)
-  blade.closePath()
-  const lg = l.createLinearGradient(0, 0, 96, 0)
-  for (const [t, c] of [[0, "#2a5c29"], [0.48, "#4d9545"], [0.52, "#3f8239"], [1, "#224d22"]]) lg.addColorStop(t, c)
-  l.fillStyle = lg
-  l.fill(blade)
-  l.save()
-  l.clip(blade)
-  l.strokeStyle = "rgba(200,236,170,0.5)"
-  l.lineWidth = 2.4
-  l.beginPath(); l.moveTo(48, 256); l.quadraticCurveTo(50, 130, 48, 8); l.stroke()
-  l.strokeStyle = "rgba(200,236,170,0.2)"
-  l.lineWidth = 1.2
-  for (let y = 228; y > 40; y -= 30) { l.beginPath(); l.moveTo(48, y); l.quadraticCurveTo(32, y - 14, 12, y - 40); l.moveTo(48, y); l.quadraticCurveTo(64, y - 14, 84, y - 40); l.stroke() }
-  l.restore()
-  speckle(l, 96, 256, 10)
-  l.strokeStyle = "rgba(16,44,16,0.5)"
-  l.lineWidth = 1.5
-  l.stroke(blade)
-  return { petal, disc, leaf }
+function ribbonsDone(pos, pat, idx) {
+  const g = new THREE.BufferGeometry()
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute("pat", new THREE.Float32BufferAttribute(pat, 4))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return g
 }
 
 function createFlower(stage, rand) {
-  flowerArt ??= paintFlower()
-  const fl = { on: false, state: "off", x: 0, y: 0, t: 0, open: 0, fade: 1, nectar: 1, life: 0, next: 6 + rand() * 6, wanted: 0, bob: 0, rot: 0, seed: 0, petals: [], leaves: [] }
+  const srgb = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace)
+  const U = {
+    uDeep: { value: srgb(0.6, 0.04, 0.28) }, uPink: { value: srgb(0.9, 0.29, 0.56) }, uPale: { value: srgb(0.98, 0.6, 0.79) },
+    uBudIn: { value: srgb(0.56, 0.58, 0.1) }, uBudOut: { value: srgb(0.93, 0.55, 0.07) }, uGold: { value: srgb(1, 0.8, 0.14) }, uAnther: { value: srgb(0.33, 0.16, 0.03) },
+    uLeaf: { value: srgb(0.38, 0.64, 0.27) }, uLeafDeep: { value: srgb(0.12, 0.3, 0.1) },
+  }
+  const mat = skinMaterial({ uniforms: U, glsl: FLOWER_GLSL, bump: 0.6, physical: { roughness: 0.5, sheen: 0.35, sheenRoughness: 0.45, sheenColor: srgb(1, 0.78, 0.9), side: THREE.DoubleSide } })
+  const group = new THREE.Group()
+  group.visible = false
+  stage.scene.add(group)
+  const part = (geo, parent) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.userData.noHit = true; parent.add(m); return m }
+  const leafGeo = leafGeometry(), petalGeo = petalGeometry()
+  const leafMeshes = [0, 1, 2].map(() => part(leafGeo, group))
+  const petalMeshes = Array.from({ length: PETALS }, () => { const pivot = new THREE.Group(); group.add(pivot); return { pivot, m: part(petalGeo, pivot) } })
+  const disc = part(blobGeometry(56, 28, (x, y, z, out) => {
+    const a = x, b = -z, c = y
+    out.p[0] = a * DISC; out.p[1] = b * DISC; out.p[2] = DZ + (c >= 0 ? Math.pow(c, 0.6) * DH : c * 0.012)
+    out.pat[0] = a; out.pat[1] = b; out.pat[2] = 1; out.pat[3] = c
+  }), group)
+
+  const fl = { on: false, state: "off", x: 0, y: 0, t: 0, open: 0, fade: 1, nectar: 1, life: 0, next: 6 + rand() * 6, wanted: 0, bob: 0, rot: 0, seed: 0, scale: 0, petals: [], leaves: [] }
   // open, and not yet drunk dry: worth a visit
   fl.ready = () => fl.on && fl.state !== "close" && fl.open > 0.5 && fl.nectar > 0
+  // how high the flower stands at a point on the page (px): the disc, the petals round it, nothing past them
+  fl.heightAt = (x, y) => {
+    if (!fl.on || fl.scale <= 0) return 0
+    const r = Math.hypot(x - fl.x, y - fl.y) / fl.scale
+    if (r < DISC) return (DZ + DH * Math.pow(Math.max(0, 1 - (r / DISC) ** 2), 0.3)) * fl.scale
+    const u = (r - P0) / PL
+    if (u > 1) return 0
+    const o = smooth(0, 1, fl.open)
+    return (0.01 + Math.sin(lerp(1.45, 0.08, o)) * u * PL + 0.014 * Math.sin(Math.PI * u * 0.9) + 0.006) * fl.scale
+  }
   fl.update = (dt, hx, hy, allowed) => {
     const S = stage.S, p = stage.ptr
     if (!fl.on) {
@@ -252,7 +324,7 @@ function createFlower(stage, rand) {
       Object.assign(fl, {
         on: true, state: "bloom", t: 0, open: 0, fade: 1, nectar: 1, life: 30 + rand() * 12, wanted: 0, bob: 0, rot: rand() * TAU, seed: rand() * 100,
         x: clamp(hx + Math.cos(a) * r, S * 0.45, stage.W - S * 0.45), y: clamp(hy + Math.sin(a) * r, S * 0.55, stage.H - S * 0.45),
-        petals: Array.from({ length: PETALS }, (_, i) => [(i / PETALS) * TAU + (rand() - 0.5) * 0.14, 0.9 + rand() * 0.15]),
+        petals: Array.from({ length: PETALS }, (_, i) => [(i / PETALS) * TAU + (rand() - 0.5) * 0.14, 0.92 + rand() * 0.12, (rand() - 0.5) * 0.12]),
         leaves: [0, 1, 2].map((i) => [((i + rand() * 0.6) / 3) * TAU, 0.85 + rand() * 0.3]),
       })
     }
@@ -271,37 +343,44 @@ function createFlower(stage, rand) {
     fl.wanted = pd < S * 0.22 && !stage.grab.on && fl.state !== "close" ? 2.5 : Math.max(0, fl.wanted - dt)
   }
   fl.draw = (time) => {
-    if (!fl.on) return
-    const ctx = stage.fxB, S = stage.S, art = flowerArt, o = smooth(0, 1, fl.open)
+    group.visible = fl.on
+    if (!fl.on) { fl.scale = 0; return }
+    const S = stage.S, o = smooth(0, 1, fl.open)
     const dip = 1 - 0.05 * fl.bob * Math.sin(fl.t * 16) // it bobs when the butterfly lands
-    const R = S * 0.23 * lerp(0.35, 1, o) * dip
-    ctx.save()
-    ctx.globalAlpha = fl.fade
-    // a soft shadow: the petals stand a little off the page
-    const sx = fl.x + S * 0.012, sy = fl.y + S * 0.018, g = ctx.createRadialGradient(sx, sy, R * 0.3, sx, sy, R * 1.12)
-    g.addColorStop(0, "rgba(0,0,0,0.24)")
+    fl.scale = S * lerp(0.45, 1, fl.fade) * dip
+    group.position.set(fl.x, -fl.y, 0)
+    group.rotation.z = -(fl.rot + Math.sin(time * 0.8 + fl.seed) * 0.03)
+    group.scale.setScalar(fl.scale)
+    // a bud that unfurls: the petals stand up round the disc, twisted shut, then lean out flat
+    petalMeshes.forEach(({ pivot, m }, i) => {
+      const [a, k, tw] = fl.petals[i], up = lerp(1.45, 0.08, o) + (i % 2) * 0.045 + Math.sin(time * 1.9 + i * 1.3) * 0.012 * (1 + 4 * fl.bob)
+      pivot.rotation.z = -a
+      m.position.set(P0, 0, 0.012 + (i % 2) * 0.002)
+      m.rotation.set(tw + (1 - o) * 0.3, -up, 0)
+      m.scale.set(k * lerp(0.6, 1, o), lerp(0.55, 1, o), 1)
+    })
+    disc.scale.setScalar(lerp(0.55, 1, smooth(0.2, 1, o)))
+    leafMeshes.forEach((m, i) => {
+      const [a, k] = fl.leaves[i]
+      m.rotation.z = -a
+      m.scale.setScalar(k * lerp(0.4, 1, o))
+    })
+    // a soft shadow on the page: the petals stand a little off it
+    const ctx = stage.fxB, R = FR * fl.scale * lerp(0.4, 1, o)
+    const sx = fl.x + S * 0.014, sy = fl.y + S * 0.02, g = ctx.createRadialGradient(sx, sy, R * 0.25, sx, sy, R * 1.15)
+    g.addColorStop(0, `rgba(0,0,0,${0.3 * fl.fade})`)
     g.addColorStop(1, "rgba(0,0,0,0)")
     ctx.fillStyle = g
     ctx.fillRect(sx - R * 1.2, sy - R * 1.2, R * 2.4, R * 2.4)
-    ctx.translate(fl.x, fl.y)
-    ctx.rotate(fl.rot + Math.sin(time * 0.8 + fl.seed) * 0.03)
-    for (const [a, k] of fl.leaves) {
-      const len = S * 0.3 * k * lerp(0.5, 1, o), w = len * 0.36
-      ctx.save(); ctx.rotate(a); ctx.drawImage(art.leaf, -w / 2, -len, w, len); ctx.restore()
-    }
-    // a bud that unfurls, twisting open
-    for (let i = 0; i < PETALS; i++) {
-      const [a, k] = fl.petals[i], len = R * k, w = len * lerp(0.42, 0.62, o)
-      ctx.save()
-      ctx.rotate(a + (1 - o) * 1.1 + Math.sin(time * 1.9 + i * 1.3) * 0.015 * (1 + 4 * fl.bob))
-      ctx.drawImage(art.petal, -w / 2, -len - S * 0.01 * o, w, len)
-      ctx.restore()
-    }
-    const r = S * 0.058 * smooth(0.3, 1, o) * dip
-    if (r > 0.5) ctx.drawImage(art.disc, -r, -r, r * 2, r * 2)
-    ctx.restore()
     stage.dirtyB = true
   }
+  fl.box = (out) => {
+    const r = (FR + 0.1) * fl.scale
+    out.x0 = Math.min(out.x0, fl.x - r); out.x1 = Math.max(out.x1, fl.x + r)
+    out.y0 = Math.min(out.y0, fl.y - r); out.y1 = Math.max(out.y1, fl.y + r)
+    return out
+  }
+  fl.dispose = () => disposeTree(group)
   return fl
 }
 
@@ -406,7 +485,7 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
     x: -S0, y: stage.H * 0.3, z: S0 * 0.7, vx: 0, vy: 0, vz: 0, th: 0, roll: 0,
     mode: reduced ? "perch" : "fly", t: 0, beat: 0, glide: 0, flapsLeft: 6, orbit: rand() * TAU,
     perchT: 0, landX: 0, landY: 0, open: 0, openTo: 0, openT: 0, lean: rand() < 0.5 ? 1 : -1, sip: 0, sipT: 0, sleep: 0, ix: 0, iy: 0, wander: rand() * 100, flap: 0, startle: 0,
-    held: null, spin: 0, toFlower: false, feeding: false, sipTo: 0, probe: 0, away: 0,
+    held: null, spin: 0, toFlower: false, feeding: false, sipTo: 0, probe: 0, away: 0, floor: 0,
   }
   if (reduced) { sp.x = stage.W - S0 * 0.8; sp.y = stage.H - S0 * 0.6; sp.z = 0; sp.th = -2.3 }
   const flower = createFlower(stage, rand)
@@ -462,7 +541,8 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
       sp.y += (stage.grab.y + h.oy - sp.y) * k
       // held over the flower it settles and drinks; anywhere else it beats hard against your fingers
       sp.feeding = flower.ready() && Math.hypot(flower.x - sp.x, flower.y - sp.y) < S * 0.35
-      sp.vz += (((sp.feeding ? S * 0.05 : S * 0.3) - sp.z) * 3.2 - sp.vz) * damp(4, dt)
+      sp.floor = sp.feeding ? flower.heightAt(sp.x, sp.y) + S * 0.012 : 0
+      sp.vz += (((sp.feeding ? sp.floor : S * 0.3) - sp.z) * 3.2 - sp.vz) * damp(4, dt)
       sp.z += sp.vz * dt
       if (sp.feeding) {
         sp.th += clamp(angDiff(sp.th, Math.atan2(flower.y - sp.y, flower.x - sp.x)), -3 * dt, 3 * dt)
@@ -478,6 +558,7 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
       // drinking, it only minds a fast pass close by
       const disturbed = !reduced && moved && (sp.mode === "sip" ? near < S * 0.45 && p.speed > 500 : Math.hypot(p.x - sp.ix, p.y - sp.iy) > S * 0.35 || (near < S * 0.5 && p.speed > 150))
       if (sp.mode === "sip") drink(dt)
+      sp.floor = sp.mode === "sip" ? flower.heightAt(sp.x, sp.y) + S * 0.01 : 0
       if (disturbed && sp.perchT > 0.6) {
         sp.mode = "fly"; sp.flapsLeft = 10; sp.glide = 0; sp.vz = S * 1.6; sp.startle = 0.8
       } else if (sp.mode === "sip" && !flower.ready()) {
@@ -486,7 +567,7 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
         sp.mode = "land"; sp.toFlower = true; sp.flapsLeft = 8; sp.glide = 0; sp.vz = S * 1.1 // a flower is out: over to it
       } else if (!reduced && sp.mode === "perch" && sp.perchT > SLEEP_AFTER) sp.mode = "sleep"
       sp.vx = sp.vy = 0
-      sp.z += (0 - sp.z) * damp(10, dt)
+      sp.z += (sp.floor - sp.z) * damp(10, dt)
     } else {
       // where to go: around the pointer, or down onto it when it rests
       let gx = p.has ? p.x : stage.W * 0.5, gy = p.has ? p.y : stage.H * 0.4
@@ -518,10 +599,11 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
       sp.y += sp.vy * dt
       // height: cruise, sink toward a landing
       const landD = Math.hypot(sp.landX - sp.x, sp.landY - sp.y)
-      const zTo = sp.mode === "land" ? smooth(0, S * 0.6, landD) * S * 0.5 : S * (0.62 + 0.15 * Math.sin(sp.t * 0.7))
+      sp.floor = sp.mode === "land" && sp.toFlower ? flower.heightAt(sp.landX, sp.landY) + S * 0.01 : 0
+      const zTo = sp.mode === "land" ? sp.floor + smooth(0, S * 0.6, landD) * S * 0.5 : S * (0.62 + 0.15 * Math.sin(sp.t * 0.7))
       sp.vz += ((zTo - sp.z) * 3.2 - sp.vz) * damp(3, dt)
       sp.z += sp.vz * dt
-      if (sp.mode === "land" && landD < S * 0.08 && sp.z < S * 0.06) {
+      if (sp.mode === "land" && landD < S * 0.08 && sp.z < sp.floor + S * 0.06) {
         sp.mode = sp.toFlower ? "sip" : "perch"; sp.perchT = 0; sp.ix = p.x; sp.iy = p.y; sp.openTo = 0; sp.openT = 1.5 + rand() * 1.5
         if (sp.toFlower) flower.bob = 1
       }
@@ -623,7 +705,7 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
     const perched = flying ? 0 : 1
     legs.forEach((l, k) => {
       const side = k % 2 ? -1 : 1, row = Math.floor(k / 2)
-      const hx = 0.04 - row * 0.022, fx = hx + (row - 1) * 0.03, low = sp.z / S
+      const hx = 0.04 - row * 0.022, fx = hx + (row - 1) * 0.03, low = Math.max(0, sp.z - sp.floor) / S
       const pts = [
         [hx, side * 0.012, -0.015],
         [hx + (row - 1) * 0.012, side * lerp(0.03, 0.045, perched), lerp(-0.02, 0.0, perched)],
@@ -669,10 +751,12 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
     },
     box() {
       const r = stage.S * 0.9 + sp.z * 0.7
-      return { x0: sp.x - r, x1: sp.x + r, y0: sp.y - r, y1: sp.y + r }
+      const b = { x0: sp.x - r, x1: sp.x + r, y0: sp.y - r, y1: sp.y + r }
+      return flower.on ? flower.box(b) : b
     },
     dispose() {
       disposeTree(root)
+      flower.dispose()
       Object.values(tex).forEach((t) => t.dispose())
       foreGeo.dispose(); hindGeo.dispose(); eyeGeo.dispose()
     },

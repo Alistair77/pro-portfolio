@@ -492,7 +492,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
     if (!b || x < b.x0 - slop || x > b.x1 + slop || y < b.y0 - slop || y > b.y1 + slop) return false
     meshes.length = 0
     scene.traverseVisible((o) => {
-      if (!o.isMesh || o === catcher || o === blob) return
+      if (!o.isMesh || o === catcher || o === blob || o.userData.noHit) return // noHit: scenery, like a pet's flower
       o.geometry.computeBoundingSphere() // pet meshes are rebuilt every frame
       meshes.push(o)
     })
