@@ -339,7 +339,7 @@ function createFlower(stage, rand) {
       if (fl.open <= 0) { fl.on = false; fl.state = "off"; fl.next = 12 + rand() * 10 }
     }
     // pointed at, it calls the butterfly over, like a fly you point at
-    const pd = p.has ? Math.hypot(p.x - fl.x, p.y - fl.y) : 1e9
+    const pd = p.has && !p.tour ? Math.hypot(p.x - fl.x, p.y - fl.y) : 1e9
     fl.wanted = pd < S * 0.22 && !stage.grab.on && fl.state !== "close" ? 2.5 : Math.max(0, fl.wanted - dt)
   }
   fl.draw = (time) => {
@@ -573,8 +573,8 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
       let gx = p.has ? p.x : stage.W * 0.5, gy = p.has ? p.y : stage.H * 0.4
       if (sp.mode !== "land" && !reduced && sp.t > 2.5 && sp.startle <= 0 && sp.away <= 0) {
         // to a flower when you point at it or rest; with none out, down by the resting pointer
-        if (flower.ready() && (flower.wanted > 0 || still > 1.2)) { sp.mode = "land"; sp.toFlower = true }
-        else if (p.has && still > 1.2) { sp.mode = "land"; sp.toFlower = false; sp.landX = p.x; sp.landY = p.y }
+        if (flower.ready() && (flower.wanted > 0 || (still > 1.2 && !p.tour))) { sp.mode = "land"; sp.toFlower = true }
+        else if (p.has && (still > 1.2 || p.tour)) { sp.mode = "land"; sp.toFlower = false; sp.landX = p.x; sp.landY = p.y } // on a tour, straight down onto the spot
       }
       if (sp.mode === "land") {
         if (sp.toFlower) {

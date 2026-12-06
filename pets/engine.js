@@ -3,8 +3,9 @@
 // One fixed overlay holds three layers: a 2D canvas under the pet (ink), a
 // WebGL canvas for the pet itself, rendered only inside a scissor box around
 // it, and a 2D canvas above it (tongue, fly, z's). The stage owns the lights,
-// the shadow catcher, the pointer, the fly that pets hunt, a tube builder
-// (Loft) for bodies, tails and arms, and the procedural skin shader.
+// the shadow catcher, the pointer, the flies that pets hunt, the tour of the
+// page's spots (stage.spots), a tube builder (Loft) for bodies, tails and arms,
+// and the procedural skin shader.
 import * as THREE from "../assets/vendor/three.module.min.js"
 import { RoomEnvironment } from "../assets/vendor/RoomEnvironment.js"
 
@@ -523,7 +524,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
   }
   const down = (e) => {
     if (grab.on || e.button > 0 || stage.reduced) return
-    if (!stage.hit(e.clientX, e.clientY, e.pointerType === "touch" ? 16 : 5)) return
+    if (!stage.hit(e.clientX, e.clientY, e.pointerType === "touch" ? 16 : 5) || onSpot(e.clientX, e.clientY)) return
     e.preventDefault()
     e.stopPropagation()
     Object.assign(grab, { on: true, drag: false, id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: stage.time })
@@ -546,7 +547,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
   const block = (e) => { if (grab.on && e.cancelable) e.preventDefault() }
   const touch = (e) => {
     const t = e.touches[0] // some browsers send touchstart before pointerdown
-    if (e.cancelable && (grab.on || (t && !stage.reduced && stage.hit(t.clientX, t.clientY, 16)))) e.preventDefault()
+    if (e.cancelable && (grab.on || (t && !stage.reduced && stage.hit(t.clientX, t.clientY, 16) && !onSpot(t.clientX, t.clientY)))) e.preventDefault()
   }
   const click = (e) => {
     if (performance.now() > swallowClick) return
@@ -571,7 +572,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
     if (!fine || grab.on || stage.time < hoverAt) return
     hoverAt = stage.time + 0.08
     const p = stage.ptr
-    setHover(p.has && !stage.reduced && stage.hit(p.x, p.y) ? "grab" : "")
+    setHover(p.has && !stage.reduced && stage.hit(p.x, p.y) && !onSpot(p.x, p.y) ? "grab" : "")
   }
 
   // z z z over a sleeping pet
@@ -591,6 +592,61 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
     stage.dirtyA = true
   }
 
+  // ---------------- tour ----------------
+  // stage.spots: page elements (the contact links) the pet visits in turn while they are on screen and the
+  // pointer rests. The pet follows a lure that stands in for the pointer (p.tour is set on it), from the
+  // spot nearest it toward the far end and back. A spot with the pet over it gets the class "pet-over";
+  // a press on a spot goes to the page, pet or no pet, so the links always work.
+  stage.spots = []
+  const DWELL = 3 // seconds on a spot before moving on
+  const lure = { x: 0, y: 0, has: true, lastMove: 0, speed: 0, vx: 0, vy: 0, tour: true }
+  const tour = { list: [], at: null, dir: 1, stay: 0, t: 0, scan: 0 }
+  const POINTS = [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.2], [0.5, 0.8]]
+  const inRect = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+  const onSpot = (x, y) => tour.list.some((el) => inRect(el.getBoundingClientRect(), x, y))
+  const shown = (r, el) => r.width > 0 && r.top >= 0 && r.bottom <= stage.H && (el.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) ?? true)
+  const tourFrame = (dt, pet) => {
+    const p = stage.ptr
+    tour.scan -= dt
+    if (tour.scan <= 0) {
+      // the page is read ten times a second, not every frame
+      tour.scan = 0.1
+      tour.list = []
+      const b = pet.box()
+      for (const el of stage.spots) {
+        const r = el.getBoundingClientRect(), on = !stage.reduced && shown(r, el)
+        if (on) tour.list.push(el)
+        const over = on && r.right > b.x0 && r.left < b.x1 && r.bottom > b.y0 && r.top < b.y1 && POINTS.some(([u, v]) => stage.hit(r.left + u * r.width, r.top + v * r.height))
+        el.classList.toggle("pet-over", over)
+        if (el === tour.at) { lure.x = r.left + r.width / 2; lure.y = r.top + r.height / 2 }
+      }
+    }
+    const n = tour.list.length
+    if (!n || grab.on || (p.has && stage.time - p.lastMove < 1.5)) { tour.at = null; return p } // your pointer leads
+    let i = tour.list.indexOf(tour.at)
+    if (i >= 0) {
+      tour.t += dt
+      if (tour.at.classList.contains("pet-over")) tour.stay += dt
+    }
+    if (i < 0 || tour.stay > DWELL || tour.t > 14) { // seen it, or never got there: on to the next
+      if (i < 0) {
+        // start at the spot nearest the pet, heading for the far end
+        const b = pet.box(), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2
+        const d = (el) => { const r = el.getBoundingClientRect(); return Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy) }
+        i = tour.list.reduce((a, el, k) => (d(el) < d(tour.list[a]) ? k : a), 0)
+        tour.dir = i < (n - 1) / 2 ? 1 : -1
+      } else if (n > 1) {
+        if (i + tour.dir < 0 || i + tour.dir >= n) tour.dir = -tour.dir
+        i += tour.dir
+      }
+      tour.at = tour.list[i]; tour.stay = 0; tour.t = 0
+      const r = tour.at.getBoundingClientRect()
+      lure.x = r.left + r.width / 2; lure.y = r.top + r.height / 2
+    }
+    if (!tour.at.classList.contains("pet-over")) lure.lastMove = stage.time // it keeps calling until the pet is there
+    return lure
+  }
+
   // ---------------- loop ----------------
   const frame = (now) => {
     raf = requestAnimationFrame(frame)
@@ -606,7 +662,10 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
     const pet = stage.pet
     if (!pet) return
     pointerFrame()
+    const ptr = stage.ptr
+    stage.ptr = tourFrame(dt, pet) // the pet reads stage.ptr: during a tour, the lure
     pet.update(dt)
+    stage.ptr = ptr
     const b = pet.box()
     let x0 = clamp(Math.floor(b.x0), 0, stage.W), x1 = clamp(Math.ceil(b.x1), 0, stage.W)
     let y0 = clamp(Math.floor(b.y0), 0, stage.H), y1 = clamp(Math.ceil(b.y1), 0, stage.H)
@@ -632,6 +691,8 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
   // Swap the pet: the old one's meshes and materials are disposed.
   stage.use = (factory) => {
     if (stage.pet) { stage.pet.dispose(); stage.pet = null }
+    for (const el of stage.spots) el.classList.remove("pet-over")
+    tour.at = null
     grab.on = grab.drag = false
     setHover("")
     wipe()
@@ -779,7 +840,7 @@ function makeFly(stage, rand, next) {
     if (f.held) return
     f.t += dt
     // pointed at, it settles on the spot (an easy catch) and stays while you point
-    const pd = p.has ? Math.hypot(p.x - f.x, p.y - f.y) : 1e9
+    const pd = p.has && !p.tour ? Math.hypot(p.x - f.x, p.y - f.y) : 1e9 // the tour's lure is not you pointing
     if (pd < Math.max(26, S * 0.16) && !stage.grab.on && f.state !== "leave") {
       if (f.wanted <= 0 && f.state !== "land") { f.state = "approach"; f.ax = f.x; f.ay = f.y }
       f.wanted = 2.5

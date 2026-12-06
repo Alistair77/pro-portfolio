@@ -54,6 +54,35 @@
 .contact-links small { font: 400 11px / 1.3 var(--mono); letter-spacing: .02em; color: var(--taupe); }
 .contact-links :is(a, button):is(:hover, :focus-visible) { background: var(--gold-bright); color: var(--ink-deep); box-shadow: none; }
 .contact-links :is(a, button):is(:hover, :focus-visible) small { color: #3a2a12; }
+/* A pet over a link (the class comes from the pet stage, pets/engine.js): the hero's silk runs through it,
+   lit blue from the left and red from the right, its curved folds flowing outward, and a soft band of
+   light sweeps across. --silk moves the folds by one period per loop, so the loop is seamless. */
+@property --silk { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.contact-links :is(a, button) { position: relative; overflow: hidden; isolation: isolate; }
+.contact-links :is(a, button)::before, .contact-links :is(a, button)::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .45s;
+}
+.contact-links :is(a, button)::before {
+  background:
+    repeating-radial-gradient(circle at 10% 320%, #1a2150 var(--silk), #fff calc(var(--silk) + 36px), #1a2150 calc(var(--silk) + 72px)),
+    repeating-radial-gradient(circle at 96% -240%, #59608a calc(var(--silk) * 1.5), #fff calc(var(--silk) * 1.5 + 54px), #59608a calc(var(--silk) * 1.5 + 108px)),
+    linear-gradient(90deg, #3d73ff, #2b3c9e 42%, #8e1e3c 60%, #eb3352);
+  background-blend-mode: multiply, multiply, normal;
+  animation: silk-folds 2.6s linear infinite paused;
+}
+.contact-links :is(a, button)::after {
+  background: linear-gradient(100deg, #0000 36%, #d6dcff73 50%, #0000 64%) 0 0 / 260% 100% no-repeat;
+  mix-blend-mode: screen;
+  animation: silk-sweep 2.6s cubic-bezier(.5, 0, .3, 1) infinite paused;
+}
+.contact-links .pet-over { box-shadow: inset 0 0 0 1px #f4efe659, 0 0 20px #3d73ff66, 0 0 30px #eb33524d; text-shadow: 0 1px 8px #05081acc; }
+.contact-links .pet-over::before { opacity: .8; animation-play-state: running; }
+.contact-links .pet-over::after { opacity: 1; animation-play-state: running; }
+.contact-links .pet-over small { color: #e6dccb; }
+.contact-links :is(a, button):is(:hover, :focus-visible)::before, .contact-links :is(a, button):is(:hover, :focus-visible)::after { opacity: 0; }
+.contact-links :is(a, button):is(:hover, :focus-visible) { text-shadow: none; }
+@keyframes silk-folds { to { --silk: 72px; } }
+@keyframes silk-sweep { from { background-position: 135% 0; } to { background-position: -35% 0; } }
 
 .site-footer {
   position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin: 0; padding: 28px 48px;

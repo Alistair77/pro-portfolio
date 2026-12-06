@@ -289,7 +289,7 @@ export default function tortoise(stage) {
     const still = stage.time - p.lastMove
     const want = fly.on && fly.wanted > 0 // you are pointing at it
     let tx = p.has ? p.x : sp.x, ty = p.has ? p.y : sp.y
-    let stop = S * 0.6 // it stops short, so its head can reach out toward you
+    let stop = p.tour ? S * 0.12 : S * 0.6 // it stops short, so its head can reach out toward you (but onto a spot it visits)
 
     if (h) {
       // carried: it hangs from your hand, legs paddling

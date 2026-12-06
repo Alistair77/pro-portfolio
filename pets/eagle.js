@@ -434,10 +434,10 @@ export default function eagle(stage) {
     sp.th += sp.turn * dt
   }
   function landingSpot() {
-    // beside the pointer, on the side it is coming from
-    const S = stage.S, p = stage.ptr, a = Math.atan2(sp.y - p.y, sp.x - p.x)
-    sp.lx = clamp(p.x + Math.cos(a) * S * 0.55, S * 0.4, stage.W - S * 0.4)
-    sp.ly = clamp(p.y + Math.sin(a) * S * 0.55, S * 0.45, stage.H - S * 0.35)
+    // beside the pointer, on the side it is coming from (on a tour, onto the spot itself)
+    const S = stage.S, p = stage.ptr, a = Math.atan2(sp.y - p.y, sp.x - p.x), off = p.tour ? 0 : S * 0.55
+    sp.lx = clamp(p.x + Math.cos(a) * off, S * 0.4, stage.W - S * 0.4)
+    sp.ly = clamp(p.y + Math.sin(a) * off, S * 0.45, stage.H - S * 0.35)
   }
 
   function think(dt) {
@@ -480,7 +480,7 @@ export default function eagle(stage) {
           vT = S * 0.58; zT = cruise
           if (sp.flapT <= 0 && (sp.z < cruise - S * 0.12 || rand() < dt / 9)) sp.flapT = 1.1 + rand() * 0.8
           if (prey && sp.mt > 1) setMode("stoop")
-          else if (p.has && still > 2.2 && sp.mt > 3) { landingSpot(); setMode("land") }
+          else if (p.has && (still > 2.2 || p.tour) && sp.mt > (p.tour ? 1.5 : 3)) { landingSpot(); setMode("land") } // on a tour, down onto the spot
           break
         }
         case "land": {
@@ -516,7 +516,10 @@ export default function eagle(stage) {
           // a few hard beats to climb away, then out into a circle
           vT = S * 0.62; zT = cruise; flap = 1; rate = 3; pitchT = -0.2; tailT = 1
           steer(stage.W / 2 - sp.x, stage.H * 0.45 - sp.y, 0.7, dt) // curving back over the page, not off it
-          if (sp.mt > 1.2 && sp.z > S * 0.55) setMode(sp.grip ? "carry" : prey ? "stoop" : "soar")
+          if (sp.mt > 1.2 && sp.z > S * 0.55) {
+            if (p.tour && !sp.grip && !prey) { landingSpot(); setMode("land") } // a hop to the next spot
+            else setMode(sp.grip ? "carry" : prey ? "stoop" : "soar")
+          }
           break
         }
         case "stoop": {
@@ -599,7 +602,7 @@ export default function eagle(stage) {
           sp.idleT = moved ? 0 : sp.idleT + dt
           const dp = p.has ? Math.hypot(p.x - sp.x, p.y - sp.y) : 0
           if (prey) { sp.flapT = 0; setMode("takeoff"); sp.vz = S * 1.2 }
-          else if ((moved && dp > S * 1.7) || (dp < S * 0.6 && p.speed > 900)) { setMode("takeoff"); sp.vz = S * 1.2; if (dp < S * 0.6) sp.th = Math.atan2(sp.y - p.y, sp.x - p.x) }
+          else if ((moved && dp > S * (p.tour ? 0.35 : 1.7)) || (dp < S * 0.6 && p.speed > 900)) { setMode("takeoff"); sp.vz = S * 1.2; if (dp < S * 0.6) sp.th = Math.atan2(sp.y - p.y, sp.x - p.x) }
           else {
             // hop round to face the pointer when it goes behind
             if (p.has) {

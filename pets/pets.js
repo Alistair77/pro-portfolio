@@ -22,7 +22,10 @@ async function show(name) {
   try {
     const [{ createStage }, mod] = await Promise.all([import("./engine.js"), import(`./${name}.js`)])
     if (want !== name) return // another pick landed while this one loaded
-    stage ||= createStage()
+    if (!stage) {
+      stage = createStage()
+      stage.spots = [...document.querySelectorAll(".contact-links :is(a, button)")] // the pets tour the contact links
+    }
     stage.use(mod.default)
   } catch (err) {
     // no WebGL (or a load failure): no pets, and no picker promising them
