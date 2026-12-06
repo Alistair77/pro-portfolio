@@ -151,7 +151,7 @@ function headShape(x, y, z, out) {
   return out
 }
 
-export default function snake(stage) {
+export default function snake(stage, at) {
   const rand = mulberry(0x5a4e)
   const reduced = stage.reduced
   const root = new THREE.Group()
@@ -239,11 +239,12 @@ export default function snake(stage) {
     grow: 1, growTo: 1, hx: 0, hy: 0, hz: 0,
   }
   if (reduced) { sp.x = stage.W - S0 * 1.2; sp.y = stage.H - S0 * 0.9 }
+  if (at) { sp.x = at.x; sp.y = at.y; sp.mode = "rest"; sp.alert = 1 } // out of a transform: coiled where the last pet was
   const enterTo = { x: stage.W * 0.2, y: stage.H * 0.66 }
   // the head's path, newest last
   let PX = [], PY = []
-  if (reduced) {
-    // already coiled in a corner
+  if (reduced || at) {
+    // already coiled (in a corner, or where the last pet was)
     const cx = sp.x, cy = sp.y
     for (let k = 0; k <= 200; k++) {
       const u = k / 200, r = (0.42 - 0.28 * u) * S0, a = u * TAU * 1.7
@@ -370,6 +371,8 @@ export default function snake(stage) {
       if (moved && (!c || Math.hypot(tx - c.x, ty - c.y) > S * 0.75)) { sp.mode = "go"; sp.coil = null }
     }
 
+    const go = stage.clear(tx, ty) // never onto the pet picker
+    tx = go.x; ty = go.y
     const dx = tx - sp.x, dy = ty - sp.y, dist = Math.hypot(dx, dy)
     const travel = sp.mode === "go" || sp.mode === "enter" || sp.mode === "stalk"
     if (travel) {
@@ -701,6 +704,14 @@ export default function snake(stage) {
       sp.x = GX[0]; sp.y = GY[0]
       sp.head = sp.base = Math.atan2(GY[0] - GY[1], GX[0] - GX[1])
       sp.speed = 0; sp.mode = "rest"; sp.idleT = 0
+    },
+    // pushed off a wall (stage.walls): the whole body moves, the path behind the head and all
+    shift(dx, dy) {
+      for (let i = 0; i < PX.length; i++) { PX[i] += dx; PY[i] += dy }
+      for (let i = 0; i < N; i++) { GX[i] += dx; GY[i] += dy }
+      sp.x += dx; sp.y += dy
+      if (sp.coil) { sp.coil.x += dx; sp.coil.y += dy }
+      if (sp.strike) { sp.strike.x += dx; sp.strike.y += dy }
     },
     dispose() {
       disposeTree(root)

@@ -4,8 +4,9 @@
 // WebGL canvas for the pet itself, rendered only inside a scissor box around
 // it, and a 2D canvas above it (tongue, fly, z's). The stage owns the lights,
 // the shadow catcher, the pointer, the flies that pets hunt, the tour of the
-// page's spots (stage.spots), a tube builder (Loft) for bodies, tails and arms,
-// and the procedural skin shader.
+// page's spots (stage.spots), the walls no pet may cover (stage.walls), the
+// transform from one pet into the next (stage.use), a tube builder (Loft) for
+// bodies, tails and arms, and the procedural skin shader.
 import * as THREE from "../assets/vendor/three.module.min.js"
 import { RoomEnvironment } from "../assets/vendor/RoomEnvironment.js"
 
@@ -355,6 +356,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
   }
 
   let raf = 0, last = 0, prevBox = null
+  let morph = null // a transform under way (see stage.use)
   const resize = () => {
     const W = Math.max(1, innerWidth), H = Math.max(1, innerHeight)
     const dpr = Math.min(maxDpr, devicePixelRatio || 1)
@@ -523,7 +525,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
     stage.pet?.lift?.(grab.x0, grab.y0)
   }
   const down = (e) => {
-    if (grab.on || e.button > 0 || stage.reduced) return
+    if (grab.on || e.button > 0 || stage.reduced || morph) return
     if (!stage.hit(e.clientX, e.clientY, e.pointerType === "touch" ? 16 : 5) || onSpot(e.clientX, e.clientY)) return
     e.preventDefault()
     e.stopPropagation()
@@ -547,7 +549,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
   const block = (e) => { if (grab.on && e.cancelable) e.preventDefault() }
   const touch = (e) => {
     const t = e.touches[0] // some browsers send touchstart before pointerdown
-    if (e.cancelable && (grab.on || (t && !stage.reduced && stage.hit(t.clientX, t.clientY, 16) && !onSpot(t.clientX, t.clientY)))) e.preventDefault()
+    if (e.cancelable && (grab.on || (t && !stage.reduced && !morph && stage.hit(t.clientX, t.clientY, 16) && !onSpot(t.clientX, t.clientY)))) e.preventDefault()
   }
   const click = (e) => {
     if (performance.now() > swallowClick) return
@@ -603,7 +605,8 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
   const tour = { list: [], at: null, dir: 1, stay: 0, t: 0, scan: 0 }
   const POINTS = [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.2], [0.5, 0.8]]
   const inRect = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
-  const onSpot = (x, y) => tour.list.some((el) => inRect(el.getBoundingClientRect(), x, y))
+  const onEl = (el, x, y) => { const r = el.getBoundingClientRect(); return r.width > 0 && inRect(r, x, y) }
+  const onSpot = (x, y) => tour.list.some((el) => onEl(el, x, y)) || stage.walls.some((el) => onEl(el, x, y)) // a spot or a wall: the page's
   const shown = (r, el) => r.width > 0 && r.top >= 0 && r.bottom <= stage.H && (el.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) ?? true)
   const tourFrame = (dt, pet) => {
     const p = stage.ptr
@@ -647,6 +650,256 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
     return lure
   }
 
+  // ---------------- walls ----------------
+  // stage.walls: page elements no pet may cover (the pet picker), so a press there is always the page's.
+  // Where a pet heads (the pointer, a fly, a flower, a landing spot) is moved off them first
+  // (stage.clear), and a pet that comes too close anyway is pushed back out. While a wall is on
+  // screen the pet is measured every frame as drawn: its own meshes on the page, round its anchor.
+  // A wall sits near the top of the page, and the space above it counts as the wall's, so a pet is
+  // never caught behind one. ponytail: no path-finding round a wall; corner waypoints if a wall ever
+  // sits mid-page.
+  stage.walls = []
+  const GAP = 14 // px kept clear round a wall
+  const keep = [] // the walls on screen, GAP included, each down to its bottom edge: { l, r, b }
+  let wallScan = 0
+  const rescan = () => { wallScan = 0 } // a wall on the page moves as it scrolls: read it again at once
+  addEventListener("scroll", rescan, { passive: true, capture: true })
+  const scanWalls = (dt) => {
+    if ((wallScan -= dt) > 0) return
+    wallScan = 0.1
+    keep.length = 0
+    for (const el of stage.walls) {
+      const r = el.getBoundingClientRect()
+      if (r.width > 0 && r.bottom > 0 && r.top < stage.H && (el.checkVisibility?.() ?? true)) keep.push({ l: r.left - GAP, r: r.right + GAP, b: r.bottom + GAP })
+    }
+  }
+  let roots = [], reach = 0 // the pet's own objects in the scene; how far it reaches round its anchor
+  const ext = { l: 0, r: 0, t: 0, b: 0 }, box = { x0: 0, x1: 0, y0: 0, y1: 0 }
+  const bb = new THREE.Box3(), bv = new THREE.Vector3(), bp = { x: 0, y: 0 }
+  // the pet as drawn, on the page: its own meshes, not its shadow or a flower. False if nothing is.
+  const drawn = (out) => {
+    out.x0 = out.y0 = Infinity
+    out.x1 = out.y1 = -Infinity
+    for (const root of roots) {
+      root.updateMatrixWorld()
+      root.traverseVisible((o) => {
+        if (!o.isMesh || o.userData.noHit) return
+        o.geometry.computeBoundingBox()
+        bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)
+        for (let k = 0; k < 8; k++) {
+          stage.toPage(bv.set(k & 1 ? bb.max.x : bb.min.x, k & 2 ? bb.max.y : bb.min.y, k & 4 ? bb.max.z : bb.min.z), bp)
+          out.x0 = Math.min(out.x0, bp.x); out.x1 = Math.max(out.x1, bp.x)
+          out.y0 = Math.min(out.y0, bp.y); out.y1 = Math.max(out.y1, bp.y)
+        }
+      })
+    }
+    return out.x0 <= out.x1
+  }
+  const measure = (pet) => {
+    if (!drawn(box)) return
+    const a = pet.debug
+    ext.l = a.x - box.x0; ext.r = box.x1 - a.x; ext.t = a.y - box.y0; ext.b = box.y1 - a.y
+    reach = clamp(Math.max(ext.l, ext.r, ext.t, ext.b), stage.S * 0.3, stage.S * 0.8)
+  }
+  // (x, y) moved off every wall, far enough that the pet standing there (reach round it, plus extra)
+  // would not touch one: out to the left, the right or below, whichever is nearest with room on the
+  // page for the pet. Returns a shared point, to read at once.
+  const off = { x: 0, y: 0 }
+  stage.clear = (x, y, extra = 0) => {
+    off.x = x; off.y = y
+    const r = reach + extra
+    for (let n = 0; n < 2; n++) // twice: off one wall may be onto another
+      for (const k of keep) {
+        const l = k.l - r, rt = k.r + r, b = k.b + r
+        if (off.x <= l || off.x >= rt || off.y >= b) continue
+        let best = b <= stage.H - reach ? b - off.y : Infinity, to = 2 // below (and below anyway if nowhere has room)
+        if (l >= reach && off.x - l < best) { best = off.x - l; to = 0 }
+        if (rt <= stage.W - reach && rt - off.x < best) to = 1
+        if (to === 0) off.x = l
+        else if (to === 1) off.x = rt
+        else off.y = b
+      }
+    return off
+  }
+  // Over a wall anyway (a path cut a corner, or you dragged it there): pushed back out the shortest way
+  // that keeps it on the page. pet.shift, if it has one, moves a pet with more to it than its anchor
+  // (the snake's path, a landing spot). This frame's meshes were built before the push, so they move
+  // with it (nudge) until the next update builds them where it now is.
+  let pushed = false
+  const nudge = (x, y) => { for (const r of roots) if (!r.userData.noHit) r.position.set(x, -y, 0) } // noHit roots: scenery (a flower)
+  const fence = (pet) => {
+    const a = pet.debug
+    let sx = 0, sy = 0
+    for (const k of keep) {
+      const x0 = a.x - ext.l, x1 = a.x + ext.r, y0 = a.y - ext.t
+      if (x1 <= k.l || x0 >= k.r || y0 >= k.b) continue
+      const L = k.l - x1, R = k.r - x0, D = k.b - y0
+      let dx = 0, dy = D, best = D
+      if (x0 + L >= 0 && -L < best) { best = -L; dx = L; dy = 0 }
+      if (x1 + R <= stage.W && R < best) { dx = R; dy = 0 }
+      if (pet.shift) pet.shift(dx, dy)
+      else { a.x += dx; a.y += dy }
+      sx += dx; sy += dy
+    }
+    if (sx || sy) { nudge(sx, sy); pushed = true }
+  }
+
+  // ---------------- transform ----------------
+  // A pick while a pet is out: the pet twirls down into a knot of light where it stands, and the new
+  // one twirls up out of the knot, at rest and facing the same way (a pet factory takes that spot,
+  // { x, y, th }, as its second argument). Picking none, the knot just bursts. The pet and its contact
+  // shade turn and shrink inside a holder group, so the pets themselves know nothing of it.
+  const OUT = 0.45, IN = 0.75
+  const holder = new THREE.Group()
+  scene.add(holder)
+  const blank = { x: 0, y: 0, has: false, lastMove: -1e9, speed: 0, vx: 0, vy: 0 } // what a pet sees while it grows: nothing yet
+  const hold = (on) => {
+    const to = on ? holder : scene
+    for (const r of roots) to.add(r)
+    to.add(blob)
+    if (!on) { holder.position.set(0, 0, 0); holder.rotation.z = 0; holder.scale.setScalar(1) }
+  }
+  // scaled by s and turned by a about (x, y) on the page
+  const place = (m) => {
+    const s = Math.max(m.s, 1e-3), c = Math.cos(m.a), n = Math.sin(m.a), X = m.x, Y = -m.y
+    holder.scale.setScalar(s)
+    holder.rotation.z = m.a
+    holder.position.set(X - s * (c * X - n * Y), Y - s * (n * X + c * Y), 0)
+    holder.updateMatrixWorld(true)
+  }
+  const overshoot = (k) => { const u = k - 1; return 1 + 2.4 * u * u * u + 1.4 * u * u } // 0 to 1, by way of 1.07
+  const morphFrame = (dt) => {
+    const m = morph
+    m.t += dt
+    if (m.phase === "out") {
+      const k = Math.min(1, m.t / OUT), e = k * k, f = smooth(0, 1, k)
+      m.s = m.s0 * (1 - e)
+      m.a = m.a0 + e * 4.4 // most of a turn, faster and faster
+      m.x = lerp(m.px, m.at.x, f); m.y = lerp(m.py, m.at.y, f)
+      if (k < 1) return place(m)
+      // the knot: the old pet goes, and the new one comes out of it
+      hold(false)
+      swap(m.next, m.at)
+      light(m.at.x, m.at.y, true)
+      if (!stage.pet) { morph = null; return }
+      hold(true)
+      Object.assign(m, { phase: "in", t: 0, x: m.at.x, y: m.at.y })
+    }
+    const k = Math.min(1, m.t / IN)
+    m.s = overshoot(k)
+    m.a = -2.2 * (1 - k) ** 3 // unwinding the other way
+    if (k < 1) return place(m)
+    hold(false)
+    morph = null
+  }
+
+  // ---------------- the light of a transform ----------------
+  // Motes of the site's blue, violet, rose and gold spiral into the knot as the pet shrinks; at the knot,
+  // a flash, a ring running out, and motes flung out in the same swirl. A glow under the pet swells
+  // as it goes and fades as the new one grows.
+  const HUES = ["#4d7dff", "#8f6bff", "#ff3d5e", "#f2c766"]
+  const motes = []
+  let flash = null, glows = null
+  const light = (x, y, burst) => {
+    const S = stage.S
+    for (let i = 0, n = burst ? 34 : 26; i < n; i++) {
+      const delay = burst ? 0 : Math.random() * 0.1
+      motes.push({
+        x, y, out: burst, t: -delay, max: burst ? 0.55 + Math.random() * 0.45 : OUT - delay,
+        r: S * (burst ? 0.55 + Math.random() * 0.75 : 0.5 + Math.random() * 0.6), a: Math.random() * TAU,
+        turn: burst ? 0.8 + Math.random() * 0.9 : 2.2 + Math.random() * 1.2, size: S * (0.022 + Math.random() * 0.03), hue: i % HUES.length, spin: Math.random() * TAU,
+      })
+    }
+    if (burst) flash = { x, y, t: 0 }
+  }
+  const star = (ctx, x, y, r, rot) => {
+    // a twinkle: four long points and four short
+    ctx.beginPath()
+    for (let k = 0; k < 8; k++) {
+      const a = rot + (k * Math.PI) / 4, q = k % 2 ? r * 0.24 : r
+      ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q)
+    }
+    ctx.closePath()
+    ctx.fill()
+  }
+  const drawLight = (dt) => {
+    const m = morph
+    if (!m && !motes.length && !flash) return
+    const A = stage.fxA, B = stage.fxB, S = stage.S
+    glows ??= HUES.map((c) => sprite(48, 48, (d) => {
+      const g = d.createRadialGradient(0, 0, 0, 0, 0, 24)
+      g.addColorStop(0, c); g.addColorStop(0.35, c + "80"); g.addColorStop(1, c + "00")
+      d.fillStyle = g
+      d.fillRect(-24, -24, 48, 48)
+    }))
+    const h = !m ? 0 : m.phase === "out" ? Math.min(1, m.t / OUT) : 1 - smooth(0, IN * 0.8, m.t)
+    if (h > 0.01) {
+      const R = S * (0.75 - 0.3 * h), g = B.createRadialGradient(m.x, m.y, 0, m.x, m.y, R)
+      g.addColorStop(0, `rgba(255,246,222,${0.9 * h})`)
+      g.addColorStop(0.3, `rgba(143,107,255,${0.38 * h})`)
+      g.addColorStop(1, "rgba(77,125,255,0)")
+      B.fillStyle = g
+      B.fillRect(m.x - R, m.y - R, R * 2, R * 2)
+      stage.dirtyB = true
+    }
+    for (let i = motes.length - 1; i >= 0; i--) {
+      const q = motes[i]
+      q.t += dt
+      if (q.t < 0) continue
+      const k = Math.min(1, q.t / q.max)
+      let r, a, al, sz
+      if (q.out) {
+        const e = 1 - (1 - k) ** 3
+        r = q.r * e; a = q.a - q.turn * e
+        al = (1 - k) ** 1.2 * (0.7 + 0.3 * Math.sin(q.t * 30 + q.spin * 7))
+        sz = q.size * (1 - 0.5 * k)
+      } else {
+        const e = k * k
+        r = q.r * (1 - e); a = q.a - q.turn * e
+        al = smooth(0, 0.3, k) * (1 - smooth(0.85, 1, k))
+        sz = q.size * (1 - 0.5 * e)
+      }
+      const cx = !q.out && m ? m.x : q.x, cy = !q.out && m ? m.y : q.y // spiralling in, they follow the knot
+      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r
+      A.globalAlpha = al * 0.85
+      A.drawImage(glows[q.hue], x - sz * 2, y - sz * 2, sz * 4, sz * 4)
+      A.globalAlpha = al
+      A.fillStyle = HUES[q.hue]
+      star(A, x, y, sz, q.spin + q.t * 3)
+      A.fillStyle = "#fff"
+      star(A, x, y, sz * 0.55, q.spin + q.t * 3)
+      if (k >= 1) motes.splice(i, 1)
+    }
+    A.globalAlpha = 1
+    if (flash) {
+      const f = flash, k = (f.t += dt) / 0.6
+      if (k >= 1) flash = null
+      else {
+        const e = 1 - (1 - k) ** 3, R = S * (0.2 + 0.5 * e), g = A.createRadialGradient(f.x, f.y, 0, f.x, f.y, R)
+        g.addColorStop(0, `rgba(255,255,255,${(1 - k) ** 2})`)
+        g.addColorStop(0.4, `rgba(242,199,102,${0.6 * (1 - k) ** 2})`)
+        g.addColorStop(1, "rgba(255,61,94,0)")
+        A.fillStyle = g
+        A.fillRect(f.x - R, f.y - R, R * 2, R * 2)
+        // a ring running out from it, the colours going round
+        let ring = HUES[1]
+        if (A.createConicGradient) {
+          ring = A.createConicGradient(k * 3, f.x, f.y)
+          HUES.forEach((c, i) => ring.addColorStop(i / HUES.length, c))
+          ring.addColorStop(1, HUES[0])
+        }
+        A.strokeStyle = ring
+        A.lineWidth = Math.max(1, S * 0.026 * (1 - k))
+        A.globalAlpha = (1 - k) ** 1.4
+        A.beginPath()
+        A.arc(f.x, f.y, S * (0.15 + 1.05 * e), 0, TAU)
+        A.stroke()
+        A.globalAlpha = 1
+      }
+    }
+    stage.dirtyA = true
+  }
+
   // ---------------- loop ----------------
   const frame = (now) => {
     raf = requestAnimationFrame(frame)
@@ -659,16 +912,30 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
       if (stage[k]) c.clearRect(0, 0, stage.W, stage.H)
       stage[k] = false
     }
+    if (morph) morphFrame(dt)
     const pet = stage.pet
-    if (!pet) return
-    pointerFrame()
-    const ptr = stage.ptr
-    stage.ptr = tourFrame(dt, pet) // the pet reads stage.ptr: during a tour, the lure
-    pet.update(dt)
-    stage.ptr = ptr
+    if (pet) {
+      scanWalls(dt)
+      const ptr = stage.ptr
+      if (!morph) {
+        if (pushed) { nudge(0, 0); pushed = false }
+        pointerFrame()
+        stage.ptr = tourFrame(dt, pet) // the pet reads stage.ptr: during a tour, the lure
+        pet.update(dt)
+        if (keep.length) { measure(pet); fence(pet) }
+      } else if (morph.phase === "in") {
+        stage.ptr = blank // growing, at rest, it minds nothing yet
+        pet.update(dt)
+      } // shrinking, it holds its last pose
+      stage.ptr = ptr
+    }
+    drawLight(dt)
+    if (!pet) return vis() // nothing left: the loop stops once the light is out
     const b = pet.box()
-    let x0 = clamp(Math.floor(b.x0), 0, stage.W), x1 = clamp(Math.ceil(b.x1), 0, stage.W)
-    let y0 = clamp(Math.floor(b.y0), 0, stage.H), y1 = clamp(Math.ceil(b.y1), 0, stage.H)
+    let x0 = b.x0, x1 = b.x1, y0 = b.y0, y1 = b.y1
+    if (morph) { const r = stage.S * 1.15; x0 = Math.min(x0, morph.x - r); x1 = Math.max(x1, morph.x + r); y0 = Math.min(y0, morph.y - r); y1 = Math.max(y1, morph.y + r) }
+    x0 = clamp(Math.floor(x0), 0, stage.W); x1 = clamp(Math.ceil(x1), 0, stage.W)
+    y0 = clamp(Math.floor(y0), 0, stage.H); y1 = clamp(Math.ceil(y1), 0, stage.H)
     const cur = { x0, x1, y0, y1 }
     if (prevBox) { x0 = Math.min(x0, prevBox.x0); x1 = Math.max(x1, prevBox.x1); y0 = Math.min(y0, prevBox.y0); y1 = Math.max(y1, prevBox.y1) }
     prevBox = cur
@@ -679,28 +946,66 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
   }
   const start = () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame) } }
   const stop = () => { cancelAnimationFrame(raf); raf = 0 }
-  const vis = () => (document.hidden || !stage.pet ? stop() : start())
+  const vis = () => (document.hidden || (!stage.pet && !morph && !motes.length && !flash) ? stop() : start())
   document.addEventListener("visibilitychange", vis)
 
   const wipe = () => {
     renderer.setScissorTest(false)
     renderer.clear()
-    for (const c of [stage.fxA, stage.fxB]) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height) }
+    for (const c of [stage.fxA, stage.fxB]) {
+      c.setTransform(1, 0, 0, 1, 0, 0)
+      c.clearRect(0, 0, c.canvas.width, c.canvas.height)
+      c.setTransform(stage.dpr, 0, 0, stage.dpr, 0, 0)
+    }
     prevBox = null
   }
-  // Swap the pet: the old one's meshes and materials are disposed.
-  stage.use = (factory) => {
+  // Swap the pet at once: the old one's meshes and materials are disposed, the new one put at `at`.
+  const swap = (factory, at) => {
     if (stage.pet) { stage.pet.dispose(); stage.pet = null }
+    roots = []
     for (const el of stage.spots) el.classList.remove("pet-over")
     tour.at = null
     grab.on = grab.drag = false
     setHover("")
     wipe()
-    if (factory) stage.pet = factory(stage)
+    reach = stage.S * 0.6
+    if (!factory) return
+    const n = scene.children.length
+    stage.pet = factory(stage, at)
+    roots = scene.children.slice(n)
+  }
+  // Pick a pet (a factory, or null for none). With a pet on screen it transforms; else the new one walks in.
+  stage.use = (factory) => {
+    if (morph) { // picked again mid-transform: the latest pick comes out of the knot
+      morph.next = factory
+      if (morph.phase === "in") Object.assign(morph, { phase: "out", t: 0, s0: morph.s, a0: morph.a, px: morph.x, py: morph.y })
+      return
+    }
+    const pet = stage.pet
+    if (pet && !stage.reduced && drawn(box)) {
+      const S = stage.S, x = (box.x0 + box.x1) / 2, y = (box.y0 + box.y1) / 2
+      if (x > 0 && x < stage.W && y > 0 && y < stage.H) {
+        // the new one comes out where the old one is, on the page and off the walls
+        reach = S * 0.6
+        const c = stage.clear(clamp(x, S * 0.6, stage.W - S * 0.6), clamp(y, S * 0.6, stage.H - S * 0.5)), d = pet.debug
+        morph = { next: factory, phase: "out", t: 0, s: 1, s0: 1, a: 0, a0: 0, px: x, py: y, x, y, at: { x: c.x, y: c.y, th: d.th ?? d.head ?? -Math.PI / 2 } }
+        for (const el of stage.spots) el.classList.remove("pet-over")
+        tour.at = null
+        grab.on = grab.drag = false
+        setHover("")
+        hold(true)
+        light(x, y, false)
+        return
+      }
+    }
+    swap(factory)
     vis() // no pet, no frame loop
   }
   stage.destroy = () => {
-    stage.use(null)
+    if (morph) { hold(false); morph = null }
+    swap(null)
+    motes.length = 0
+    flash = null
     stop()
     document.removeEventListener("visibilitychange", vis)
     removeEventListener("pointermove", pm)
@@ -714,6 +1019,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
     removeEventListener("blur", cancel)
     removeEventListener("click", click, { capture: true })
     removeEventListener("touchstart", touch)
+    removeEventListener("scroll", rescan, { capture: true })
     for (const t of ["selectstart", "dragstart", "contextmenu"]) removeEventListener(t, block, { capture: true })
     removeEventListener("resize", resize)
     env.dispose()
@@ -817,8 +1123,9 @@ function makeFly(stage, rand, next) {
   const f = { on: false, state: "off", x: 0, y: 0, vx: 0, vy: 0, t: 0, life: 0, next, ax: 0, ay: 0, seed: 0, held: false, angle: 0, land: 0, wanted: 0, size: 1, under: false }
   const pickAnchor = (hx, hy) => {
     const S = stage.S, a = rand() * TAU, r = S * (0.75 + rand() * 0.7)
-    f.ax = clamp(hx + Math.cos(a) * r, 40, stage.W - 40)
-    f.ay = clamp(hy + Math.sin(a) * r, 90, stage.H - 40)
+    const c = stage.clear(clamp(hx + Math.cos(a) * r, 40, stage.W - 40), clamp(hy + Math.sin(a) * r, 90, stage.H - 40)) // where a pet may follow
+    f.ax = c.x
+    f.ay = c.y
   }
   f.catchable = () => f.on && !f.held && (f.state === "land" || Math.hypot(f.vx, f.vy) < 80)
   f.eaten = () => { f.on = false; f.held = false; f.state = "off"; f.wanted = 0; f.size = 1; f.under = false; f.next = 9 + rand() * 8 }
@@ -828,9 +1135,9 @@ function makeFly(stage, rand, next) {
       f.next -= dt
       if (f.next <= 0 && allowed) {
         f.on = true; f.state = "buzz"; f.t = 0; f.life = 18 + rand() * 8; f.seed = rand() * 100; f.held = false
-        const side = Math.floor(rand() * 4)
+        const side = Math.floor(rand() * 3) // in from the left, the right or the bottom: the top has the pet picker
         f.x = side === 0 ? -20 : side === 1 ? stage.W + 20 : rand() * stage.W
-        f.y = side === 2 ? -20 : side === 3 ? stage.H + 20 : stage.H * (0.2 + rand() * 0.6)
+        f.y = side === 2 ? stage.H + 20 : stage.H * (0.2 + rand() * 0.6)
         f.vx = (stage.W / 2 - f.x) * 0.3
         f.vy = (stage.H / 2 - f.y) * 0.3
         pickAnchor(hx, hy)
@@ -875,6 +1182,9 @@ function makeFly(stage, rand, next) {
     if (v > maxV) { f.vx *= maxV / v; f.vy *= maxV / v }
     f.x += f.vx * dt
     f.y += f.vy * dt
+    const c = stage.clear(f.x, f.y) // never over the pet picker, nor so near it a pet can't get at it
+    f.x = c.x
+    f.y = c.y
     if (f.state === "buzz" && rand() < dt * 0.45 && f.t > 1.5) f.state = "approach"
     if (f.state === "approach" && Math.hypot(f.ax - f.x, f.ay - f.y) < 7) { f.state = "land"; f.land = 1.6 + rand() * 2.2; f.angle = Math.atan2(f.vy, f.vx) }
     if (f.state === "leave" && (f.x < -80 || f.x > stage.W + 80 || f.y < -80)) { f.on = false; f.state = "off"; f.next = 9 + rand() * 8 }

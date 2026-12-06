@@ -300,7 +300,7 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
 }
 `
 
-export default function eagle(stage) {
+export default function eagle(stage, spot) {
   const rand = mulberry(0xea91e)
   const reduced = stage.reduced
   const root = new THREE.Group()
@@ -419,6 +419,8 @@ export default function eagle(stage) {
     mantleW: 0, dip: 0, dipTo: 0, tug: 0, preyX: 0, preyY: 0,
   }
   if (reduced) { sp.x = stage.W - S0 * 0.9; sp.y = stage.H - S0 * 0.6; sp.z = STAND * S0; sp.v = 0; sp.th = -2.4; sp.open = 0; sp.stand = 1; sp.tailSpread = 0.1 }
+  // out of a transform: perched where the last pet was
+  if (spot) { sp.x = spot.x; sp.y = spot.y; sp.z = STAND * S0; sp.v = 0; sp.th = spot.th; sp.open = 0; sp.stand = 1; sp.tailSpread = 0.1; sp.mode = "perch" }
   const drops = [] // feathers drifting down
   const v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, "ZYX")
   const inv = new THREE.Matrix4()
@@ -436,8 +438,9 @@ export default function eagle(stage) {
   function landingSpot() {
     // beside the pointer, on the side it is coming from (on a tour, onto the spot itself)
     const S = stage.S, p = stage.ptr, a = Math.atan2(sp.y - p.y, sp.x - p.x), off = p.tour ? 0 : S * 0.55
-    sp.lx = clamp(p.x + Math.cos(a) * off, S * 0.4, stage.W - S * 0.4)
-    sp.ly = clamp(p.y + Math.sin(a) * off, S * 0.45, stage.H - S * 0.35)
+    const c = stage.clear(clamp(p.x + Math.cos(a) * off, S * 0.4, stage.W - S * 0.4), clamp(p.y + Math.sin(a) * off, S * 0.45, stage.H - S * 0.35)) // never onto the pet picker
+    sp.lx = c.x
+    sp.ly = c.y
   }
 
   function think(dt) {
@@ -472,11 +475,16 @@ export default function eagle(stage) {
           // circle the pointer (or the middle of the page) on a thermal
           // the circle stays in the window, the bird's own span in from the edges
           const R = clamp(Math.min(stage.W, stage.H) / 2 - S * 0.62, S * 0.7, S * 1.25), m = R + S * 0.6
-          sp.cx += (clamp(p.has ? p.x : stage.W * 0.5, Math.min(m, stage.W / 2), Math.max(stage.W - m, stage.W / 2)) - sp.cx) * damp(0.7, dt)
-          sp.cy += (clamp(p.has ? p.y : stage.H * 0.42, Math.min(m, stage.H / 2), Math.max(stage.H - m, stage.H / 2)) - sp.cy) * damp(0.7, dt)
+          // and the whole circle clear of the pet picker, with room for the loop to run wide
+          const c = stage.clear(clamp(p.has ? p.x : stage.W * 0.5, Math.min(m, stage.W / 2), Math.max(stage.W - m, stage.W / 2)), clamp(p.has ? p.y : stage.H * 0.42, Math.min(m, stage.H / 2), Math.max(stage.H - m, stage.H / 2)), R + S * 0.3)
+          sp.cx += (c.x - sp.cx) * damp(0.7, dt)
+          sp.cy += (c.y - sp.cy) * damp(0.7, dt)
           const dx = sp.x - sp.cx, dy = sp.y - sp.cy, r = Math.hypot(dx, dy) || 1
           const k = clamp(((r - R) / R) * 1.6, -1.2, 1.2)
-          steer((-dy / r) * sp.dir - (dx / r) * k, (dx / r) * sp.dir - (dy / r) * k, 0.9, dt)
+          // a wide loop (a small screen) heading for the pet picker turns away from it early
+          const ax = sp.x + Math.cos(sp.th) * S * 0.9, ay = sp.y + Math.sin(sp.th) * S * 0.9, ah = stage.clear(ax, ay)
+          if (ah.x !== ax || ah.y !== ay) steer(ah.x - sp.x, ah.y - sp.y, 1.4, dt)
+          else steer((-dy / r) * sp.dir - (dx / r) * k, (dx / r) * sp.dir - (dy / r) * k, 0.9, dt)
           vT = S * 0.58; zT = cruise
           if (sp.flapT <= 0 && (sp.z < cruise - S * 0.12 || rand() < dt / 9)) sp.flapT = 1.1 + rand() * 0.8
           if (prey && sp.mt > 1) setMode("stoop")
@@ -553,8 +561,9 @@ export default function eagle(stage) {
           if (!fly.held) { sp.grip = false; setMode("soar") }
           else if (sp.mt > 1.3) {
             const a = sp.th + sp.turn * 0.5
-            sp.lx = clamp(sp.x + Math.cos(a) * S * 0.75, S * 0.4, stage.W - S * 0.4)
-            sp.ly = clamp(sp.y + Math.sin(a) * S * 0.75, S * 0.45, stage.H - S * 0.35)
+            const c = stage.clear(clamp(sp.x + Math.cos(a) * S * 0.75, S * 0.4, stage.W - S * 0.4), clamp(sp.y + Math.sin(a) * S * 0.75, S * 0.45, stage.H - S * 0.35))
+            sp.lx = c.x
+            sp.ly = c.y
             setMode("land")
           }
           break
@@ -982,6 +991,12 @@ export default function eagle(stage) {
       sp.grip = fly.held
       setMode(sp.grip ? "carry" : "takeoff") // a catch it made in your hand, it takes off to eat
       sp.v = stage.S * 0.3
+    },
+    // pushed off a wall (stage.walls): where it means to land, and its meal, move with it
+    shift(dx, dy) {
+      sp.x += dx; sp.y += dy
+      sp.lx += dx; sp.ly += dy
+      sp.preyX += dx; sp.preyY += dy
     },
     dispose() {
       disposeTree(root)

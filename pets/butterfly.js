@@ -290,6 +290,7 @@ function createFlower(stage, rand) {
   const mat = skinMaterial({ uniforms: U, glsl: FLOWER_GLSL, bump: 0.6, physical: { roughness: 0.5, sheen: 0.35, sheenRoughness: 0.45, sheenColor: srgb(1, 0.78, 0.9), side: THREE.DoubleSide } })
   const group = new THREE.Group()
   group.visible = false
+  group.userData.noHit = true // scenery: the engine never moves it with the butterfly
   stage.scene.add(group)
   const part = (geo, parent) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.userData.noHit = true; parent.add(m); return m }
   const leafGeo = leafGeometry(), petalGeo = petalGeometry()
@@ -327,6 +328,9 @@ function createFlower(stage, rand) {
         petals: Array.from({ length: PETALS }, (_, i) => [(i / PETALS) * TAU + (rand() - 0.5) * 0.14, 0.92 + rand() * 0.12, (rand() - 0.5) * 0.12]),
         leaves: [0, 1, 2].map((i) => [((i + rand() * 0.6) / 3) * TAU, 0.85 + rand() * 0.3]),
       })
+      const c = stage.clear(fl.x, fl.y, S * 0.12) // never on the pet picker, butterfly and all
+      fl.x = c.x
+      fl.y = c.y
     }
     fl.t += dt
     fl.bob *= Math.exp(-dt * 2.5)
@@ -384,7 +388,7 @@ function createFlower(stage, rand) {
   return fl
 }
 
-export default function butterfly(stage) {
+export default function butterfly(stage, at) {
   const rand = mulberry(0xb077)
   const reduced = stage.reduced
   const root = new THREE.Group()
@@ -488,6 +492,8 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
     held: null, spin: 0, toFlower: false, feeding: false, sipTo: 0, probe: 0, away: 0, floor: 0,
   }
   if (reduced) { sp.x = stage.W - S0 * 0.8; sp.y = stage.H - S0 * 0.6; sp.z = 0; sp.th = -2.3 }
+  // out of a transform: perched where the last pet was, minding the pointer from where it is now
+  if (at) { sp.x = at.x; sp.y = at.y; sp.z = 0; sp.th = at.th; sp.mode = "perch"; sp.ix = stage.ptr.x; sp.iy = stage.ptr.y }
   const flower = createFlower(stage, rand)
   const isFlying = () => (sp.mode === "fly" || sp.mode === "land" || sp.mode === "held") && !sp.feeding
   // a drink: the flower empties slowly, and stays open while it is being drunk from
@@ -574,7 +580,10 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
       if (sp.mode !== "land" && !reduced && sp.t > 2.5 && sp.startle <= 0 && sp.away <= 0) {
         // to a flower when you point at it or rest; with none out, down by the resting pointer
         if (flower.ready() && (flower.wanted > 0 || (still > 1.2 && !p.tour))) { sp.mode = "land"; sp.toFlower = true }
-        else if (p.has && (still > 1.2 || p.tour)) { sp.mode = "land"; sp.toFlower = false; sp.landX = p.x; sp.landY = p.y } // on a tour, straight down onto the spot
+        else if (p.has && (still > 1.2 || p.tour)) { // on a tour, straight down onto the spot (but never onto the pet picker)
+          const c = stage.clear(p.x, p.y)
+          sp.mode = "land"; sp.toFlower = false; sp.landX = c.x; sp.landY = c.y
+        }
       }
       if (sp.mode === "land") {
         if (sp.toFlower) {
@@ -589,8 +598,9 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
         gx += Math.cos(sp.orbit) * r; gy += Math.sin(sp.orbit) * r * 0.7
       }
       const n = sp.wander + sp.t, k = sp.mode === "land" ? 0.15 : 1
-      const dx = gx + (Math.sin(n * 1.7) + Math.sin(n * 2.9)) * S * 0.35 * k - sp.x
-      const dy = gy + (Math.cos(n * 1.3) + Math.sin(n * 3.3)) * S * 0.3 * k - sp.y
+      const go = stage.clear(gx + (Math.sin(n * 1.7) + Math.sin(n * 2.9)) * S * 0.35 * k, gy + (Math.cos(n * 1.3) + Math.sin(n * 3.3)) * S * 0.3 * k) // never over the pet picker
+      const dx = go.x - sp.x
+      const dy = go.y - sp.y
       const dist = Math.hypot(dx, dy) || 1
       const want = Math.min(S * (sp.mode === "land" ? 1.1 : 2.3), dist * 2.2)
       sp.vx += ((dx / dist) * want - sp.vx) * damp(2.2, dt)
@@ -759,6 +769,11 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
       flower.dispose()
       Object.values(tex).forEach((t) => t.dispose())
       foreGeo.dispose(); hindGeo.dispose(); eyeGeo.dispose()
+    },
+    // pushed off a wall (stage.walls): where it means to land moves with it
+    shift(dx, dy) {
+      sp.x += dx; sp.y += dy
+      sp.landX += dx; sp.landY += dy
     },
     debug: sp,
     flower,

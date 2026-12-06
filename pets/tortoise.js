@@ -153,7 +153,7 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
 }
 `
 
-export default function tortoise(stage) {
+export default function tortoise(stage, at) {
   const rand = mulberry(0x7027)
   const reduced = stage.reduced
   const root = new THREE.Group()
@@ -266,6 +266,7 @@ export default function tortoise(stage) {
     blink: 0, nextBlink: 3, chew: 0, gape: 0, snap: null, gulp: 0, shyT: 0, peekT: 0, held: null, ix: 0, iy: 0,
   }
   if (reduced) { sp.x = stage.W - S0 * 0.8; sp.y = stage.H - S0 * 0.7; sp.th = -2.4 }
+  if (at) { sp.x = at.x; sp.y = at.y; sp.th = at.th; sp.mode = "idle" } // out of a transform: at rest where the last pet was
   const enter = { x: stage.W * 0.24, y: stage.H * 0.7 }
   const legs = LEGS.map(() => ({ fx: 0, fy: 0, fz: 0, sx: 0, sy: 0, t: 0, stepping: false, dur: 0.4 }))
   const homes = new Float32Array(8)
@@ -325,6 +326,8 @@ export default function tortoise(stage) {
       if (Math.hypot(fly.x - mouth.x, fly.y - mouth.y) < S * 0.15 && fly.catchable() && !sp.snap) sp.snap = { t: 0 }
     }
 
+    const go = stage.clear(tx, ty) // never onto the pet picker
+    tx = go.x; ty = go.y
     const dx = tx - sp.x, dy = ty - sp.y, dist = Math.hypot(dx, dy)
     if (sp.mode === "idle" && !reduced && sp.peekT <= 0 && (dist > S * 1.0 || (moved && dist > stop * 1.15))) { sp.mode = "walk"; sp.idleT = 0 }
     const walking = !h && (sp.mode === "walk" || sp.mode === "enter" || sp.mode === "hunt") && !sp.snap

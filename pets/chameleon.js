@@ -95,7 +95,7 @@ void petSkin(vec4 pat, inout vec3 col, inout float bump, inout float rough, inou
 }
 `
 
-export default function chameleon(stage) {
+export default function chameleon(stage, at) {
   const rand = mulberry(0xc4a3)
   const reduced = stage.reduced
   const root = new THREE.Group()
@@ -198,6 +198,7 @@ export default function chameleon(stage) {
     held: null, pitch: 0, puff: 0, showT: 0, showK: 0, coilT: 0, stretchT: 0, tailN: 2,
   }
   if (reduced) { sp.x = stage.W - stage.S * 0.9; sp.y = stage.H - stage.S * 0.55; sp.th = -2.4 }
+  if (at) { sp.x = at.x; sp.y = at.y; sp.th = at.th; sp.mode = "idle" } // out of a transform: at rest where the last pet was
   const enter = { x: stage.W * 0.22, y: stage.H * 0.72 }
   const legs = LEGS.map(() => ({ fx: 0, fy: 0, fz: 0, sx: 0, sy: 0, t: 0, stepping: false, dur: 0.24 }))
   const homes = new Float32Array(8)
@@ -286,6 +287,8 @@ export default function chameleon(stage) {
       }
     }
 
+    const go = stage.clear(tx, ty) // never onto the pet picker
+    tx = go.x; ty = go.y
     const dx = tx - sp.x, dy = ty - sp.y, dist = Math.hypot(dx, dy)
     if (sp.mode === "idle" && (moved || dist > S * 0.18) && !reduced) { sp.mode = "walk"; sp.idleT = 0 }
 
