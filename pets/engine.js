@@ -749,7 +749,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
   // one twirls up out of the knot, at rest and facing the same way (a pet factory takes that spot,
   // { x, y, th }, as its second argument). Picking none, the knot just bursts. The pet and its contact
   // shade turn and shrink inside a holder group, so the pets themselves know nothing of it.
-  const OUT = 0.45, IN = 0.75
+  const OUT = 0.7, IN = 1.1 // seconds: shrinking into the knot, growing out of it
   const holder = new THREE.Group()
   scene.add(holder)
   const blank = { x: 0, y: 0, has: false, lastMove: -1e9, speed: 0, vx: 0, vy: 0 } // what a pet sees while it grows: nothing yet
@@ -805,7 +805,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
     for (let i = 0, n = burst ? 34 : 26; i < n; i++) {
       const delay = burst ? 0 : Math.random() * 0.1
       motes.push({
-        x, y, out: burst, t: -delay, max: burst ? 0.55 + Math.random() * 0.45 : OUT - delay,
+        x, y, out: burst, t: -delay, max: burst ? 0.8 + Math.random() * 0.7 : OUT - delay,
         r: S * (burst ? 0.55 + Math.random() * 0.75 : 0.5 + Math.random() * 0.6), a: Math.random() * TAU,
         turn: burst ? 0.8 + Math.random() * 0.9 : 2.2 + Math.random() * 1.2, size: S * (0.022 + Math.random() * 0.03), hue: i % HUES.length, spin: Math.random() * TAU,
       })
@@ -872,7 +872,7 @@ export function createStage({ zIndex = 80, maxDpr = 2 } = {}) {
     }
     A.globalAlpha = 1
     if (flash) {
-      const f = flash, k = (f.t += dt) / 0.6
+      const f = flash, k = (f.t += dt) / 0.9
       if (k >= 1) flash = null
       else {
         const e = 1 - (1 - k) ** 3, R = S * (0.2 + 0.5 * e), g = A.createRadialGradient(f.x, f.y, 0, f.x, f.y, R)
