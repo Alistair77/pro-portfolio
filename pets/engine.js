@@ -676,7 +676,7 @@ export function disposeTree(root) {
 }
 
 // ---------------------------------------------------------------------------
-// The fly: buzzes in now and then, hangs around near the pet, lands for a
+// The flies: each buzzes in now and then, hangs around near the pet, lands for a
 // second or two, flees a fast swipe, and gets eaten. Point at it and it
 // settles where it is, and the pet comes for it.
 // ---------------------------------------------------------------------------
@@ -720,10 +720,40 @@ const makeFlySprites = () => ({
   }),
 })
 
+// Up to two flies are about at once. A pet sees one of them, the focus (the one it holds, else the one you
+// point at, else the nearest easy catch), through the same fields a lone fly has; `all` holds both.
 export function createFly(stage, rand) {
   flySprites ??= makeFlySprites()
+  const all = [makeFly(stage, rand, 6 + rand() * 6), makeFly(stage, rand, 12 + rand() * 8)]
+  let focus = all[0], lock = 0
+  const cost = (g, hx, hy) => Math.hypot(g.x - hx, g.y - hy) + (g.catchable() ? 0 : stage.S * 2)
+  const pick = (hx, hy) => {
+    const held = all.find((g) => g.held)
+    if (held) return held
+    let pointed = null
+    for (const g of all) if (g.on && g.wanted > (pointed ? pointed.wanted : 0)) pointed = g
+    if (pointed) return pointed
+    if (lock > 0 && focus.on) return focus // no flitting between the two
+    const on = all.filter((g) => g.on)
+    return on.length ? on.reduce((a, b) => (cost(a, hx, hy) <= cost(b, hx, hy) ? a : b)) : focus
+  }
+  const api = {
+    all,
+    update(dt, hx, hy, allowed) {
+      for (const g of all) g.update(dt, hx, hy, allowed)
+      lock -= dt
+      const g = pick(hx, hy)
+      if (g !== focus) { focus = g; lock = 1.5 }
+    },
+    draw(time) { for (const g of all) g.draw(time) },
+  }
+  for (const k of Object.keys(all[0])) if (!(k in api)) Object.defineProperty(api, k, { get: () => focus[k], set: (v) => { focus[k] = v } })
+  return api
+}
+
+function makeFly(stage, rand, next) {
   // wanted > 0: the pointer is (or just was) on the fly, and pets go for it at once
-  const f = { on: false, state: "off", x: 0, y: 0, vx: 0, vy: 0, t: 0, life: 0, next: 6 + rand() * 6, ax: 0, ay: 0, seed: 0, held: false, angle: 0, land: 0, wanted: 0, size: 1, under: false }
+  const f = { on: false, state: "off", x: 0, y: 0, vx: 0, vy: 0, t: 0, life: 0, next, ax: 0, ay: 0, seed: 0, held: false, angle: 0, land: 0, wanted: 0, size: 1, under: false }
   const pickAnchor = (hx, hy) => {
     const S = stage.S, a = rand() * TAU, r = S * (0.75 + rand() * 0.7)
     f.ax = clamp(hx + Math.cos(a) * r, 40, stage.W - 40)
