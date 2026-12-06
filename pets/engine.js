@@ -115,8 +115,9 @@ let skinId = 0
 // A physical material whose colour, roughness, glow and bump come from
 // petSkin(pat, col, bump, rough, glow) in `glsl`. `pat` is a per-vertex vec4
 // the pet fills in (where on the body a vertex is), so patterns stay glued to
-// the skin while the mesh bends.
-export function skinMaterial({ uniforms, glsl, bump = 1, physical = {} }) {
+// the skin while the mesh bends. coatBump: the clearcoat follows the bump too,
+// so a glossy skin glints scale by scale instead of like a smooth tube.
+export function skinMaterial({ uniforms, glsl, bump = 1, physical = {}, coatBump = false }) {
   const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0, ...physical })
   const decl = Object.entries(uniforms).map(([k, u]) => `uniform ${glslType(u.value)} ${k};`).join("\n")
   const key = "pet-skin-" + skinId++
@@ -132,6 +133,9 @@ export function skinMaterial({ uniforms, glsl, bump = 1, physical = {} }) {
         )
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nif (pRough >= 0.0) roughnessFactor = pRough;")
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\nnormal = petPerturb(-vViewPosition, normal, pBump, ${bump.toFixed(3)}, faceDirection);`)
+        .replace("#include <clearcoat_normal_fragment_maps>", "#include <clearcoat_normal_fragment_maps>" + (coatBump ? "\nclearcoatNormal = normal;" : ""))
+        // and no coat where the skin is rough (the seams between scales), or every seam glints
+        .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>" + (coatBump ? "\nmaterial.clearcoat *= 1.0 - smoothstep(0.45, 0.65, roughnessFactor);" : ""))
   }
   m.customProgramCacheKey = () => key
   return m
@@ -141,14 +145,17 @@ export function skinMaterial({ uniforms, glsl, bump = 1, physical = {} }) {
 // Loft: a tube through a list of ring centres, each ring an ellipse (w across,
 // h up) with an optional crest along the top. Frames are parallel-transported
 // from a reference up, so a tube lying on the page keeps its belly down.
+// level: wherever the tube is not standing upright, its frame is turned back
+// to the page's up, so a long body that rises and bends never rolls over.
 // pat = (u along the tube, angle around it, region, extra).
 // ---------------------------------------------------------------------------
 
 export class Loft {
-  constructor(rings, M, { material, region = 0, u0 = 0, u1 = 1, belly = 0.86, crestWidth = 0.24, cast = true, receive = false, extra = 0 }) {
+  constructor(rings, M, { material, region = 0, u0 = 0, u1 = 1, belly = 0.86, crestWidth = 0.24, cast = true, receive = false, extra = 0, level = 0 }) {
     this.n = rings
     this.M = M
     this.belly = belly
+    this.level = level
     this.C = new Float32Array(rings * 3)
     this.W = new Float32Array(rings)
     this.H = new Float32Array(rings)
@@ -204,6 +211,15 @@ export class Loft {
         ul = Math.hypot(ux, uy, uz)
       }
       ux /= ul; uy /= ul; uz /= ul
+      const lv = this.level * smooth(0.97, 0.75, Math.abs(tz))
+      if (lv > 0) {
+        const wx = -tx * tz, wy = -ty * tz, wz = 1 - tz * tz, wl = Math.hypot(wx, wy, wz) || 1
+        ux += (wx / wl - ux) * lv; uy += (wy / wl - uy) * lv; uz += (wz / wl - uz) * lv
+        const e = ux * tx + uy * ty + uz * tz
+        ux -= tx * e; uy -= ty * e; uz -= tz * e
+        const el = Math.hypot(ux, uy, uz) || 1
+        ux /= el; uy /= el; uz /= el
+      }
       const bx = uy * tz - uz * ty, by = uz * tx - ux * tz, bz = ux * ty - uy * tx
       const cx = C[i * 3], cy = C[i * 3 + 1], cz = C[i * 3 + 2]
       const w = W[i], h = H[i], k = K[i]
