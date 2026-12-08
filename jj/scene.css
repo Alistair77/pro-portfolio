@@ -54,6 +54,7 @@
 .jj-portrait { position: absolute; z-index: 30; bottom: -6%; left: 50%; height: 98%; width: auto; max-width: none; transform-origin: 50% 70%;
   /* --px/--py/--pry/--prx come from interaction/pointer.js: a slow drift and turn toward the mouse. */
   transform: translateX(-50%) translate(var(--px, 0px), var(--py, 0px)) perspective(1400px) rotateY(var(--pry, 0deg)) rotateX(var(--prx, 0deg)); }
+.jj-portrait-3d { position: absolute; z-index: 30; pointer-events: none; } /* jj/portrait3d.js: the photo as a 3D head, sized over the flat one */
 .jj-col { position: absolute; z-index: 20; top: min(74%, calc(100% - 76px - var(--u) * 6.875)); width: 21ch; font: 400 var(--u)/1.375 var(--body); letter-spacing: .005em; }
 .jj-col p { margin: 0; }
 /* Keeps the small captions readable over the leopard print. */
