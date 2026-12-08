@@ -1,5 +1,5 @@
 // The hero portrait as a 3D head: the photo laid on a mesh pushed out by a depth map
-// (assets/me/portrait-depth.bin, made by tools/portrait-depth.py from a face mesh of the photo).
+// (assets/me/portrait-depth.png, made by tools/portrait-depth.py from a face mesh of the photo).
 // It turns with the same slow mouse follow interaction/pointer.js gives the flat image, only
 // further, since a real relief does not skew; on touch screens it sways on its own.
 // Without WebGL, or with reduced motion, the flat <img> simply stays.
@@ -10,15 +10,21 @@ const hero = document.querySelector(".jj-hero")
 if (img && hero && !matchMedia("(prefers-reduced-motion: reduce)").matches) start().catch(() => {})
 
 async function start() {
-  const [depth] = await Promise.all([
-    fetch(new URL("../assets/me/portrait-depth.bin", import.meta.url)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())),
+  const [bmp] = await Promise.all([
+    fetch(new URL("../assets/me/portrait-depth.png", import.meta.url))
+      .then((r) => (r.ok ? r.blob() : Promise.reject()))
+      .then((b) => createImageBitmap(b, { colorSpaceConversion: "none", premultiplyAlpha: "none" })), // the exact bytes
     img.decode(),
   ])
   if (!/portrait\.webp/.test(img.currentSrc)) return // the placeholder stood in: the depth is not for it
   const W = img.naturalWidth, H = img.naturalHeight // the photo, 1 px = 1 unit
   const GW = 384, GH = 256 // depth grid, matches the generator
-  const d = new Uint16Array(depth)
-  if (d.length !== GW * GH) return
+  if (bmp.width !== GW || bmp.height !== GH) return
+  const cx = Object.assign(document.createElement("canvas"), { width: GW, height: GH }).getContext("2d")
+  cx.drawImage(bmp, 0, 0)
+  const px = cx.getImageData(0, 0, GW, GH).data
+  const d = new Float32Array(GW * GH) // depth toward the camera in photo px: red is the high byte, green the low, in 1/100 px
+  for (let k = 0; k < d.length; k++) d[k] = (px[k * 4] * 256 + px[k * 4 + 1]) / 100
 
   const canvas = document.createElement("canvas")
   canvas.className = "jj-portrait-3d"
@@ -33,7 +39,7 @@ async function start() {
     const u = i / (GW - 1), v = j / (GH - 1)
     pos[k * 3] = u * W - P.x
     pos[k * 3 + 1] = -(v * H - P.y)
-    pos[k * 3 + 2] = d[k] / 100 - P.z
+    pos[k * 3 + 2] = d[k] - P.z
     uv[k * 2] = u
     uv[k * 2 + 1] = 1 - v
   }

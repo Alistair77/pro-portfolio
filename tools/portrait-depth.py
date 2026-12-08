@@ -1,9 +1,9 @@
-# Makes assets/me/portrait-depth.bin, the depth that jj/portrait3d.js turns the hero portrait into a 3D head with.
+# Makes assets/me/portrait-depth.png, the depth that jj/portrait3d.js turns the hero portrait into a 3D head with.
 # Run it again whenever assets/me/portrait.webp changes:
 #   python3.12 -m venv /tmp/mp && /tmp/mp/bin/pip install "mediapipe==0.10.18" "numpy<2" scipy pillow
 #   /tmp/mp/bin/python tools/portrait-depth.py
 # (mediapipe 0.10.18 ships its face-mesh model inside the wheel, so nothing else is downloaded.)
-# Output: uint16 little-endian, 384 x 256, rows from the top; value = depth toward the camera in photo px * 100.
+# Output: a 384 x 256 PNG; depth toward the camera in photo px * 100, as 16 bits: red the high byte, green the low.
 # The face comes from the face mesh; hair, ears, neck and shoulders are a rounded volume round it.
 import pathlib
 import numpy as np, mediapipe as mp
@@ -56,7 +56,9 @@ w = np.clip(ndimage.distance_transform_edt(oval) / 45.0, 0, 1); w = w * w * (3 -
 depth = ndimage.gaussian_filter(np.where(oval, w * np.nan_to_num(face) + (1 - w) * body, body), 2.5)
 
 small = np.asarray(Image.fromarray(depth.astype(np.float32)).resize((384, 256), Image.BILINEAR))
-np.clip(small * 100, 0, 65535).astype("<u2").tofile(ROOT / "assets/me/portrait-depth.bin")
+q = np.clip(small * 100, 0, 65535).astype(np.uint16)
+rgb = np.zeros((*q.shape, 3), np.uint8); rgb[..., 0] = q >> 8; rgb[..., 1] = q & 255
+Image.fromarray(rgb, "RGB").save(ROOT / "assets/me/portrait-depth.png", optimize=True)
 eyes = lm[[33, 263], :2].mean(0)
 print(f"written; depth {depth.min():.0f}..{depth.max():.0f} px. If the photo changed, set P in jj/portrait3d.js to about "
       f"{{ x: {eyes[0]:.0f}, y: {eyes[1] + 40:.0f}, z: {np.median(depth[oval]) - 40:.0f} }}")
