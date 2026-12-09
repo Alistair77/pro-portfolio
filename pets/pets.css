@@ -5,6 +5,10 @@
 .pet-picker svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pet-picker button:hover { transform: translateY(-2px); }
 .pet-picker button[aria-pressed="true"] { background: var(--ink-deep); color: var(--gold-bright); }
+.pet-picker .fx-toggle { margin-left: 5px; position: relative; } /* fx/lightning.js: the lightning switch, set apart from the pets */
+.pet-picker .fx-toggle::before { content: ""; position: absolute; left: -5px; top: 25%; bottom: 25%; width: 1.5px; background: #0c122233; }
+.pet-picker .fx-toggle[hidden] { display: none; }
+.pet-picker .fx-toggle[aria-pressed="true"] { background: #3b1170; color: #e2c4ff; }
 .pet-picker button:focus-visible { outline: 2px solid var(--ink-deep); outline-offset: 2px; }
 @media (max-width: 767px), (max-aspect-ratio: 1/1), (prefers-reduced-motion: reduce) {
   .pet-picker { top: 70px; right: 76px; }

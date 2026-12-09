@@ -244,3 +244,5 @@ html:has(.jj-panel[open]) { overflow: hidden; }
   .jj-social a { width: 44px; }
   .jj-social svg { width: 20px; height: 20px; }
 }
+.fx-lightning { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; } /* fx/lightning.js */
+.fx-lightning.is-over-loader { z-index: 10000; }
