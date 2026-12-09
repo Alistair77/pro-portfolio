@@ -27,10 +27,10 @@ RANGE = 256  # flow is stored in ±256 px at 1/8 px: 12 bits a component
 NAMES = {"left": "04_head_left_30deg.png", "left-near": "01_head_right_15deg.png",  # 01 turns left too, less far
          "right": "02_head_right_30deg.png", "up": "05_chin_raised_10deg.png",
          "down": "06_chin_lowered_10deg.png", "shut": "07_eyes_closed.png"}
-# Fields in flow.png, 3 to a row: [from, to]. "front" is assets/me/portrait.webp.
+# Fields in flow.png, 3 to a row (4 rows): [from, to]. "front" is assets/me/portrait.webp.
 FIELDS = [("front", "left-near"), ("left-near", "front"), ("left-near", "left"),
           ("left", "left-near"), ("front", "right"), ("right", "front"),
-          ("front", "up"), ("front", "down"), ("front", "shut")]
+          ("front", "up"), ("front", "down"), ("front", "shut"), ("up", "front")]
 SHUT_BOX = (600, 400, 984, 528)  # the eyes, in photo px: all the eyes-shut view gives
 
 fm = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, refine_landmarks=True, max_num_faces=1)
@@ -91,12 +91,12 @@ def main(folder):
             sys.exit(f"{k}: expected {W}x{H}")
     lm = {k: marks(a) for k, a in views.items()}
     OUT.mkdir(parents=True, exist_ok=True)
-    atlas = np.zeros((FH * 3, FW * 3, 3), np.uint8)
+    atlas = np.zeros((FH * 4, FW * 3, 3), np.uint8)
     for i, (a, b) in enumerate(FIELDS):
         r, c = divmod(i, 3)
         atlas[r * FH:(r + 1) * FH, c * FW:(c + 1) * FW] = pack(flow(views[a], views[b], lm[a], lm[b]))
     Image.fromarray(atlas).save(OUT / "flow.png", optimize=True)
-    for k in ("left", "left-near", "right"):
+    for k in ("left", "left-near", "right", "up"):
         Image.open(Path(folder) / NAMES[k]).convert("RGBA").save(OUT / f"{k}.webp", quality=84, method=6)
     Image.open(Path(folder) / NAMES["shut"]).convert("RGBA").crop(SHUT_BOX).save(OUT / "shut.webp", quality=88, method=6)
     front = turn(lm["front"])

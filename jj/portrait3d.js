@@ -16,15 +16,15 @@ if (img && hero && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
 const TURN = { left: -0.306, leftNear: -0.21, right: 0.365 }
 const RIGHT_REACH = 0.3 // of the way to the right view: one view that side, too far apart to morph further cleanly
 const SHUT_BOX = [600, 400, 384, 128] // x, y, w, h of the eyes-shut crop, in photo px
-// flow.png: fields of 192×128, 3 to a row, in this order
-const F = { frontLeftNear: 0, leftNearFront: 1, leftNearLeft: 2, leftLeftNear: 3, frontRight: 4, rightFront: 5, frontUp: 6, frontDown: 7, frontShut: 8 }
+// flow.png: fields of 192×128, 3 to a row, 4 rows, in this order
+const F = { frontLeftNear: 0, leftNearFront: 1, leftNearLeft: 2, leftLeftNear: 3, frontRight: 4, rightFront: 5, frontUp: 6, frontDown: 7, frontShut: 8, upFront: 9 }
 const RANGE = 256
 
 const FRAGMENT = `#version 300 es
 precision highp float;
-uniform sampler2D uA, uB, uShut, uFlow;
+uniform sampler2D uA, uB, uShut, uFlow, uUp;
 uniform vec2 uSize, uCanvas;
-uniform float uT, uMix, uPitch, uBlink, uFlash;
+uniform float uT, uMix, uPitch, uBlink, uFlash, uUpMix;
 uniform int uAB, uBA, uPitchField;
 uniform bool uAFront, uBFront;
 uniform vec4 uShutBox;
@@ -32,16 +32,18 @@ out vec4 outColor;
 
 vec2 field(int i, vec2 p) { // offset in photo px of field i at photo px p
   vec2 uv = clamp(p / uSize, vec2(0.5 / 192.0, 0.5 / 128.0), vec2(1.0 - 0.5 / 192.0, 1.0 - 0.5 / 128.0));
-  return texture(uFlow, (vec2(float(i % 3), float(i / 3)) + uv) / 3.0).rg;
+  return texture(uFlow, (vec2(float(i % 3), float(i / 3)) + uv) / vec2(3.0, 4.0)).rg;
 }
 vec4 read(sampler2D s, vec2 p) { vec4 c = texture(s, p / uSize); return vec4(c.rgb * c.a, c.a); } // premultiplied
 float eyes(vec2 p) { // where the eyes are in the front view
   vec2 a = (p - vec2(693.0, 464.0)) / vec2(62.0, 30.0), b = (p - vec2(866.0, 461.0)) / vec2(62.0, 30.0);
   return 1.0 - smoothstep(0.7, 1.0, min(length(a), length(b)));
 }
-vec4 front(sampler2D s, vec2 p) { // the front view, its eyes shut as far as uBlink says
+vec2 lift; // how far the chin-up morph moved this pixel, to find it again in the chin-up view
+vec4 front(sampler2D s, vec2 p) { // the front view, looking up as far as uUpMix says, eyes shut as far as uBlink says
   vec4 c = read(s, p);
-  float k = uBlink * eyes(p);
+  if (uUpMix > 0.001) { vec2 q = p + lift; c = mix(c, read(uUp, q - (1.0 - uPitch) * field(${F.upFront}, q)), uUpMix); }
+  float k = uBlink * eyes(p) * (1.0 - uUpMix); // the shut eyes are the front view's
   if (k > 0.001) {
     vec2 q = (p + field(${F.frontShut}, p) - uShutBox.xy) / uShutBox.zw;
     vec4 shut = texture(uShut, q);
@@ -51,7 +53,8 @@ vec4 front(sampler2D s, vec2 p) { // the front view, its eyes shut as far as uBl
 }
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y) / uCanvas * uSize;
-  p -= uPitch * field(uPitchField, p);
+  lift = uPitch * field(uPitchField, p);
+  p -= lift;
   vec2 pa = p - uT * field(uAB, p), pb = p - (1.0 - uT) * field(uBA, p);
   vec4 a = uAFront ? front(uA, pa) : read(uA, pa);
   vec4 b = uBFront ? front(uB, pb) : read(uB, pb);
@@ -81,7 +84,7 @@ async function start() {
   const base = new URL("../assets/me/views/", import.meta.url)
   const bitmap = (name, raw) => fetch(new URL(name, base)).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(name))))
     .then((b) => createImageBitmap(b, raw ? { colorSpaceConversion: "none", premultiplyAlpha: "none" } : { premultiplyAlpha: "none" }))
-  const [flowBmp, left, leftNear, right, shut] = await Promise.all([bitmap("flow.png", true), bitmap("left.webp"), bitmap("left-near.webp"), bitmap("right.webp"), bitmap("shut.webp")])
+  const [flowBmp, left, leftNear, right, up, shut] = await Promise.all([bitmap("flow.png", true), bitmap("left.webp"), bitmap("left-near.webp"), bitmap("right.webp"), bitmap("up.webp"), bitmap("shut.webp")])
   const W = img.naturalWidth, H = img.naturalHeight
 
   // the motion fields: 12 bits a component (red and green the high bytes, blue the low nibbles), in ±256 px
@@ -106,14 +109,15 @@ async function start() {
     for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE)
     return t
   }
-  // units 0-1 hold the two views being morphed, 2 the shut eyes, 3 the fields
+  // units 0-1 hold the two views being morphed, 2 the shut eyes, 3 the fields, 8 the chin-up view
   const views = { front: texture(4, img, true), leftNear: texture(5, leftNear, true), left: texture(6, left, true), right: texture(7, right, true) }
+  texture(8, up, true)
   texture(2, shut, false)
   texture(3, flow, false)
 
   gl.useProgram(program)
   const u = (n) => gl.getUniformLocation(program, n)
-  gl.uniform1i(u("uA"), 0); gl.uniform1i(u("uB"), 1); gl.uniform1i(u("uShut"), 2); gl.uniform1i(u("uFlow"), 3)
+  gl.uniform1i(u("uA"), 0); gl.uniform1i(u("uB"), 1); gl.uniform1i(u("uShut"), 2); gl.uniform1i(u("uFlow"), 3); gl.uniform1i(u("uUp"), 8)
   gl.uniform2f(u("uSize"), W, H)
   gl.uniform4f(u("uShutBox"), ...SHUT_BOX)
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
@@ -197,9 +201,10 @@ async function start() {
     if (s >= 0) pair("front", "right", F.frontRight, F.rightFront, s / TURN.right, 0.38, 0.62)
     else if (s >= TURN.leftNear) pair("front", "leftNear", F.frontLeftNear, F.leftNearFront, s / TURN.leftNear, 0.2, 0.8)
     else pair("leftNear", "left", F.leftNearLeft, F.leftLeftNear, (s - TURN.leftNear) / (TURN.left - TURN.leftNear), 0.2, 0.8)
-    const y = clamp(head.y + 0.08 * Math.sin(t * 0.53 + 1))
+    const y = clamp(head.y + 0.08 * Math.sin(t * 0.53 + 1)) * (x < 0 ? 1 + 0.9 * x : 1) // the up and down views face front: less of them the further he turns
     gl.uniform1i(u("uPitchField"), y < 0 ? F.frontUp : F.frontDown)
-    gl.uniform1f(u("uPitch"), Math.abs(y) * 0.85)
+    gl.uniform1f(u("uPitch"), y < 0 ? -y : y * 0.85) // up goes all the way to the chin-up view; down only bends the front one
+    gl.uniform1f(u("uUpMix"), y < 0 ? smooth(0.2, 0.8, -y) : 0)
 
     if (now > nextBlink) { blinkAt = now; nextBlink = now + 2500 + Math.random() * 3500; if (Math.random() < 0.15) nextBlink = now + 280 }
     gl.uniform1f(u("uBlink"), blinkShape((now - blinkAt) / 1000))
